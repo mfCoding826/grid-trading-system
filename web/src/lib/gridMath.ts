@@ -12,16 +12,27 @@ export function generateGridLevels(plan: GridPlan): GridLevel[] {
 
     const spacing = version === '2.3' ? cfg.spacingPct : plan.gridSpacingPct
     const gridCount = version === '2.3' ? Math.max(3, Math.ceil(plan.gridCount * cfg.capitalPct)) : plan.gridCount
-    const baseAmount = plan.baseAmountPerGrid * cfg.capitalPct
+    const baseAmount = new Decimal(plan.baseAmountPerGrid).mul(cfg.capitalPct).toNumber()
 
     for (let i = 0; i < gridCount; i++) {
-      const coefficient = version === '2.2' ? Math.pow(1 + plan.incrementPct, i) : 1
-      const buyPrice = new Decimal(plan.basePrice).mul(1 - spacing * i).toNumber()
+      const coefficient = version === '2.2'
+        ? new Decimal(1).plus(plan.incrementPct).pow(i).toNumber()
+        : 1
+      const buyPrice = new Decimal(plan.basePrice)
+        .mul(new Decimal(1).minus(new Decimal(spacing).mul(i)))
+        .toNumber()
       const sellPrice = i === 0
         ? new Decimal(plan.basePrice).mul(1 + spacing).toNumber()
-        : new Decimal(plan.basePrice).mul(1 - spacing * (i - 1)).toNumber()
+        : new Decimal(plan.basePrice)
+          .mul(new Decimal(1).minus(new Decimal(spacing).mul(i - 1)))
+          .toNumber()
       const actualAmount = new Decimal(baseAmount).mul(coefficient).toNumber()
-      const shares = Math.floor(new Decimal(actualAmount).div(buyPrice).div(100).toNumber()) * 100
+      const shares = new Decimal(actualAmount)
+        .div(buyPrice)
+        .div(100)
+        .floor()
+        .mul(100)
+        .toNumber()
       levels.push({
         id: `${plan.id}-${gridType}-${i}`,
         planId: plan.id,
@@ -51,8 +62,9 @@ export function roundTripCost(
 ): number {
   const buyCommission = new Decimal(buyAmount).mul(commissionRate)
   const sellCommission = new Decimal(sellAmount).mul(commissionRate)
-  const spread = new Decimal(buyAmount + sellAmount).mul(spreadPct)
-  const slippage = new Decimal(buyAmount + sellAmount).mul(slippagePct)
+  const notional = new Decimal(buyAmount).plus(sellAmount)
+  const spread = notional.mul(spreadPct)
+  const slippage = notional.mul(slippagePct)
   return buyCommission.plus(sellCommission).plus(spread).plus(slippage).toNumber()
 }
 
@@ -61,12 +73,18 @@ export function pressureTest(
   currentPrice: number
 ): { deployedCapital: number; marketValue: number; paperLoss: number; paperLossPct: number; totalShares: number; avgCost: number } {
   const triggered = levels.filter((l) => currentPrice <= l.buyPrice)
-  const deployedCapital = triggered.reduce((sum, l) => sum + l.actualAmount, 0)
+  const deployedCapital = triggered.reduce(
+    (sum, l) => new Decimal(sum).plus(l.actualAmount).toNumber(),
+    0
+  )
   const totalShares = triggered.reduce((sum, l) => sum + l.shares, 0)
-  const avgCost = totalShares > 0 ? deployedCapital / totalShares : 0
+  const avgCost = totalShares > 0
+    ? new Decimal(deployedCapital).div(totalShares).toNumber()
+    : 0
   const marketValue = new Decimal(totalShares).mul(currentPrice).toNumber()
   const paperLoss = new Decimal(marketValue).minus(deployedCapital).toNumber()
-  const basePrice = levels[0]?.buyPrice ?? currentPrice
-  const paperLossPct = basePrice > 0 ? new Decimal(currentPrice).minus(basePrice).div(basePrice).toNumber() : 0
+  const paperLossPct = deployedCapital > 0
+    ? new Decimal(paperLoss).div(deployedCapital).toNumber()
+    : 0
   return { deployedCapital, marketValue, paperLoss, paperLossPct, totalShares, avgCost }
 }

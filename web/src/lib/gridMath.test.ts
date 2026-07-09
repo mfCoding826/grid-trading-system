@@ -31,7 +31,7 @@ const basePlan: GridPlan = {
 }
 
 describe('generateGridLevels', () => {
-  it('generates geometric buy prices and correct sell prices', () => {
+  it('generates buy prices with arithmetic spacing and correct sell prices', () => {
     const levels = generateGridLevels(basePlan)
     expect(levels.length).toBe(5)
     expect(levels[0].buyPrice).toBeCloseTo(1.0, 4)
@@ -60,7 +60,7 @@ describe('roundTripCost', () => {
 describe('pressureTest', () => {
   it('calculates deployed capital and paper loss at target price', () => {
     const levels = generateGridLevels(basePlan)
-    const result = pressureTest(levels, 0.85)
+    const result = pressureTest(levels, 0.75)
     expect(result.deployedCapital).toBeGreaterThan(0)
     expect(result.marketValue).toBeGreaterThan(0)
     expect(result.paperLossPct).toBeLessThan(0)
