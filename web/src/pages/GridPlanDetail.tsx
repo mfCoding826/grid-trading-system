@@ -25,11 +25,16 @@ export default function GridPlanDetail() {
   const etf = etfs.find((e) => e.id === plan.etfId)
   const pressure = testPrice ? pressureTest(levels, Number(testPrice)) : null
   const sampleCost = levels[0]
-    ? roundTripCost(levels[0].actualAmount, levels[0].actualAmount * (levels[0].sellPrice / levels[0].buyPrice), 0.00005, 0.001, 0.0005)
+    ? roundTripCost(
+        levels[0].actualAmount,
+        new Decimal(levels[0].actualAmount).mul(levels[0].sellPrice).div(levels[0].buyPrice).toNumber(),
+        0.00005,
+        0.001,
+        0.0005
+      )
     : 0
 
   function exportExcel() {
-    if (!plan) return
     const rows = levels.map((l) => ({
       网格序号: l.levelIndex + 1,
       类型: l.gridType,
@@ -42,7 +47,7 @@ export default function GridPlanDetail() {
     const ws = XLSX.utils.json_to_sheet(rows)
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, '网格表')
-    XLSX.writeFile(wb, `${plan.name}_网格表.xlsx`)
+    XLSX.writeFile(wb, `${plan!.name}_网格表.xlsx`)
   }
 
   const statusSeverity = {
@@ -65,7 +70,7 @@ export default function GridPlanDetail() {
       </PageHeader>
 
       <div className="text-muted-foreground">
-        标的：{etf?.code} {etf?.name} · 版本：{plan.version} · 基准价：{plan.basePrice} · 间距：{(plan.gridSpacingPct * 100).toFixed(1)}%
+        标的：{etf?.code} {etf?.name} · 版本：{plan.version} · 基准价：{plan.basePrice} · 间距：{new Decimal(plan.gridSpacingPct).mul(100).toFixed(1)}%
       </div>
 
       <Card>
@@ -122,7 +127,11 @@ export default function GridPlanDetail() {
           <CardContent className="space-y-2 text-sm">
             <p>假设佣金率：万 0.5，价差：0.1%，滑点：0.05%</p>
             <p>单格循环总成本：{sampleCost.toFixed(2)} 元</p>
-            <p>成本占首格利润比：{levels[0] ? new Decimal(sampleCost).div(levels[0].actualAmount * plan.gridSpacingPct).mul(100).toFixed(2) : '--'}%</p>
+            <p>成本占首格利润比：{levels[0] ? (() => {
+              const profitEstimate = new Decimal(levels[0].actualAmount).mul(plan.gridSpacingPct)
+              if (profitEstimate.lte(0)) return '--'
+              return new Decimal(sampleCost).div(profitEstimate).mul(100).toFixed(2)
+            })() : '--'}%</p>
           </CardContent>
         </Card>
       </div>
