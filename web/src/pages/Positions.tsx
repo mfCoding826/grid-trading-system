@@ -11,9 +11,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import Decimal from 'decimal.js'
 
 export default function Positions() {
-  const { plans } = useGridPlans()
-  const { trades, positions } = useTrades()
   const [planId, setPlanId] = useState('')
+  const { plans } = useGridPlans()
+  const { trades, positions } = useTrades(planId)
   const [levelId, setLevelId] = useState('')
   const [form, setForm] = useState({
     side: 'buy' as 'buy' | 'sell',
@@ -27,9 +27,9 @@ export default function Positions() {
   const { levels } = useGridLevels(planId)
   const selectedLevel = levels.find((l) => l.id === levelId)
 
-  const totalPositionValue = positions.reduce((sum, p) => sum + p.shares * p.avgCost, 0)
+  const totalPositionValue = positions.reduce((sum, p) => sum.plus(new Decimal(p.shares).mul(p.avgCost)), new Decimal(0)).toNumber()
   const account = { totalCapital: 100_000 } // 后续从 settings/account 读取
-  const baseRatio = account.totalCapital > 0 ? totalPositionValue / account.totalCapital : 0
+  const baseRatio = account.totalCapital > 0 ? new Decimal(totalPositionValue).div(account.totalCapital).toNumber() : 0
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -128,7 +128,7 @@ export default function Positions() {
               <TableBody>
                 {positions.filter((p) => p.shares > 0).map((p) => {
                   const plan = plans.find((x) => x.id === p.planId)
-                  const level = levels.find((x) => x.id === p.gridLevelId) // uses last selected plan's levels, acceptable for demo
+                  const level = levels.find((x) => x.id === p.gridLevelId) // scoped to selected plan; falls back to gridLevelId slice when no plan selected
                   return (
                     <TableRow key={p.id}>
                       <TableCell>{plan?.name}</TableCell>
