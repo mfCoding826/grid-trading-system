@@ -27,7 +27,7 @@ export async function savePlanWithLevels(
 ): Promise<string> {
   const now = Date.now()
   const id = crypto.randomUUID()
-  const levels = generateGridLevels({ ...plan, id, createdAt: now, updatedAt: now } as GridPlan).map((l) => ({
+  const levels = generateGridLevels({ ...plan, id, createdAt: now, updatedAt: now }).map((l) => ({
     ...l,
     id: crypto.randomUUID(),
   }))

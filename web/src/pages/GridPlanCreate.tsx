@@ -38,11 +38,41 @@ const defaultPlan: Omit<GridPlan, 'id' | 'createdAt' | 'updatedAt'> = {
 export default function GridPlanCreate() {
   const { etfs } = useEtfs()
   const navigate = useNavigate()
-  const [form, setForm] = useState(defaultPlan)
+  const [form, setForm] = useState(() => structuredClone(defaultPlan))
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!form.etfId) return
+    if (!form.etfId) {
+      alert('请选择标的 ETF')
+      return
+    }
+    if (form.basePrice <= 0) {
+      alert('基准价必须大于 0')
+      return
+    }
+    if (form.gridSpacingPct <= 0) {
+      alert('网格间距必须大于 0')
+      return
+    }
+    if (form.gridCount <= 0) {
+      alert('格数必须大于 0')
+      return
+    }
+    if (form.baseAmountPerGrid <= 0) {
+      alert('每格基础金额必须大于 0')
+      return
+    }
+    if (form.version === '2.3' || form.version === 'combined') {
+      const activePct = Object.values(form.multiGridConfig).map((c) => c.capitalPct)
+      if (activePct.some((pct) => pct < 0)) {
+        alert('资金占比不能为负数')
+        return
+      }
+      if (activePct.reduce((sum, pct) => sum + pct, 0) <= 0) {
+        alert('至少启用一个大中小网的配置（资金占比之和必须大于 0）')
+        return
+      }
+    }
     const id = await savePlanWithLevels(form)
     navigate(`/plans/${id}`)
   }
@@ -53,12 +83,15 @@ export default function GridPlanCreate() {
 
   function updateNested(path: string, value: number) {
     setForm((prev) => {
-      const next = { ...prev }
+      const next = structuredClone(prev)
       const keys = path.split('.')
-      let cur: any = next
-      for (let i = 0; i < keys.length - 1; i++) cur = cur[keys[i]]
+      let cur: Record<string, unknown> = next
+      for (let i = 0; i < keys.length - 1; i++) {
+        const key = keys[i]
+        cur = cur[key] as Record<string, unknown>
+      }
       cur[keys[keys.length - 1]] = value
-      return next
+      return next as typeof prev
     })
   }
 
@@ -101,19 +134,19 @@ export default function GridPlanCreate() {
             </div>
             <div>
               <Label>基准价（元）</Label>
-              <Input type="number" step="0.001" value={form.basePrice || ''} onChange={(e) => updateField('basePrice', Number(e.target.value))} required />
+              <Input type="number" step="0.001" value={form.basePrice} onChange={(e) => updateField('basePrice', Number(e.target.value))} required />
             </div>
             <div>
               <Label>网格间距（如 0.05 = 5%）</Label>
-              <Input type="number" step="0.001" value={form.gridSpacingPct || ''} onChange={(e) => updateField('gridSpacingPct', Number(e.target.value))} required />
+              <Input type="number" step="0.001" value={form.gridSpacingPct} onChange={(e) => updateField('gridSpacingPct', Number(e.target.value))} required />
             </div>
             <div>
               <Label>格数</Label>
-              <Input type="number" value={form.gridCount || ''} onChange={(e) => updateField('gridCount', Number(e.target.value))} required />
+              <Input type="number" value={form.gridCount} onChange={(e) => updateField('gridCount', Number(e.target.value))} required />
             </div>
             <div>
               <Label>每格基础金额（元）</Label>
-              <Input type="number" step="100" value={form.baseAmountPerGrid || ''} onChange={(e) => updateField('baseAmountPerGrid', Number(e.target.value))} required />
+              <Input type="number" step="100" value={form.baseAmountPerGrid} onChange={(e) => updateField('baseAmountPerGrid', Number(e.target.value))} required />
             </div>
           </CardContent>
         </Card>
@@ -122,7 +155,7 @@ export default function GridPlanCreate() {
           <Card>
             <CardHeader><CardTitle>留利润（2.1）</CardTitle></CardHeader>
             <CardContent>
-              <Select value={form.profitRetentionMode} onValueChange={(v) => updateField('profitRetentionMode', v as any)}>
+              <Select value={form.profitRetentionMode} onValueChange={(v) => updateField('profitRetentionMode', v as GridPlan['profitRetentionMode'])}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">不留</SelectItem>
@@ -140,7 +173,7 @@ export default function GridPlanCreate() {
             <CardHeader><CardTitle>逐格加码（2.2）</CardTitle></CardHeader>
             <CardContent>
               <Label>加码系数（每格 +X%，如 0.05）</Label>
-              <Input type="number" step="0.001" value={form.incrementPct || ''} onChange={(e) => updateField('incrementPct', Number(e.target.value))} />
+              <Input type="number" step="0.001" value={form.incrementPct} onChange={(e) => updateField('incrementPct', Number(e.target.value))} />
             </CardContent>
           </Card>
         ) : null}
@@ -153,9 +186,9 @@ export default function GridPlanCreate() {
                 <div key={k} className="space-y-2">
                   <p className="font-medium">{k === 'small' ? '小网' : k === 'mid' ? '中网' : '大网'}</p>
                   <Label>间距</Label>
-                  <Input type="number" step="0.001" value={form.multiGridConfig[k].spacingPct || ''} onChange={(e) => updateNested(`multiGridConfig.${k}.spacingPct`, Number(e.target.value))} />
+                  <Input type="number" step="0.001" value={form.multiGridConfig[k].spacingPct} onChange={(e) => updateNested(`multiGridConfig.${k}.spacingPct`, Number(e.target.value))} />
                   <Label>资金占比（0-1）</Label>
-                  <Input type="number" step="0.1" value={form.multiGridConfig[k].capitalPct || ''} onChange={(e) => updateNested(`multiGridConfig.${k}.capitalPct`, Number(e.target.value))} />
+                  <Input type="number" step="0.1" value={form.multiGridConfig[k].capitalPct} onChange={(e) => updateNested(`multiGridConfig.${k}.capitalPct`, Number(e.target.value))} />
                 </div>
               ))}
             </CardContent>
