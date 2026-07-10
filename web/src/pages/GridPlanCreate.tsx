@@ -62,6 +62,12 @@ export default function GridPlanCreate() {
       alert('每格基础金额必须大于 0')
       return
     }
+    if (form.version === '2.2' || form.version === 'combined') {
+      if (form.incrementPct < 0) {
+        alert('逐格加码系数不能为负数')
+        return
+      }
+    }
     if (form.version === '2.3' || form.version === 'combined') {
       const activePct = Object.values(form.multiGridConfig).map((c) => c.capitalPct)
       if (activePct.some((pct) => pct < 0)) {
@@ -71,6 +77,12 @@ export default function GridPlanCreate() {
       if (activePct.reduce((sum, pct) => sum + pct, 0) <= 0) {
         alert('至少启用一个大中小网的配置（资金占比之和必须大于 0）')
         return
+      }
+      for (const cfg of Object.values(form.multiGridConfig)) {
+        if (cfg.capitalPct > 0 && cfg.spacingPct <= 0) {
+          alert('大中小网配置中，每个启用网格的间距必须大于 0')
+          return
+        }
       }
     }
     const id = await savePlanWithLevels(form)
@@ -105,13 +117,13 @@ export default function GridPlanCreate() {
           </CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-2">
             <div>
-              <Label>计划名称</Label>
-              <Input value={form.name} onChange={(e) => updateField('name', e.target.value)} required />
+              <Label htmlFor="plan-name">计划名称</Label>
+              <Input id="plan-name" value={form.name} onChange={(e) => updateField('name', e.target.value)} required />
             </div>
             <div>
-              <Label>标的 ETF</Label>
+              <Label htmlFor="etf-id">标的 ETF</Label>
               <Select value={form.etfId} onValueChange={(v) => updateField('etfId', v)}>
-                <SelectTrigger><SelectValue placeholder="选择 ETF" /></SelectTrigger>
+                <SelectTrigger id="etf-id" aria-label="选择标的 ETF"><SelectValue placeholder="选择 ETF" /></SelectTrigger>
                 <SelectContent>
                   {etfs.map((e) => (
                     <SelectItem key={e.id} value={e.id}>{e.code} {e.name}</SelectItem>
@@ -120,9 +132,9 @@ export default function GridPlanCreate() {
               </Select>
             </div>
             <div>
-              <Label>策略版本</Label>
+              <Label htmlFor="version">策略版本</Label>
               <Select value={form.version} onValueChange={(v) => updateField('version', v as GridVersion)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="version" aria-label="选择策略版本"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="1.0">1.0 基础网格</SelectItem>
                   <SelectItem value="2.1">2.1 留利润</SelectItem>
@@ -133,20 +145,20 @@ export default function GridPlanCreate() {
               </Select>
             </div>
             <div>
-              <Label>基准价（元）</Label>
-              <Input type="number" step="0.001" value={form.basePrice} onChange={(e) => updateField('basePrice', Number(e.target.value))} required />
+              <Label htmlFor="base-price">基准价（元）</Label>
+              <Input id="base-price" type="number" step="0.001" value={form.basePrice} onChange={(e) => updateField('basePrice', Number(e.target.value))} required />
             </div>
             <div>
-              <Label>网格间距（如 0.05 = 5%）</Label>
-              <Input type="number" step="0.001" value={form.gridSpacingPct} onChange={(e) => updateField('gridSpacingPct', Number(e.target.value))} required />
+              <Label htmlFor="grid-spacing">网格间距（如 0.05 = 5%）</Label>
+              <Input id="grid-spacing" type="number" step="0.001" value={form.gridSpacingPct} onChange={(e) => updateField('gridSpacingPct', Number(e.target.value))} required />
             </div>
             <div>
-              <Label>格数</Label>
-              <Input type="number" value={form.gridCount} onChange={(e) => updateField('gridCount', Number(e.target.value))} required />
+              <Label htmlFor="grid-count">格数</Label>
+              <Input id="grid-count" type="number" value={form.gridCount} onChange={(e) => updateField('gridCount', Number(e.target.value))} required />
             </div>
             <div>
-              <Label>每格基础金额（元）</Label>
-              <Input type="number" step="100" value={form.baseAmountPerGrid} onChange={(e) => updateField('baseAmountPerGrid', Number(e.target.value))} required />
+              <Label htmlFor="base-amount">每格基础金额（元）</Label>
+              <Input id="base-amount" type="number" step="100" value={form.baseAmountPerGrid} onChange={(e) => updateField('baseAmountPerGrid', Number(e.target.value))} required />
             </div>
           </CardContent>
         </Card>
@@ -172,8 +184,8 @@ export default function GridPlanCreate() {
           <Card>
             <CardHeader><CardTitle>逐格加码（2.2）</CardTitle></CardHeader>
             <CardContent>
-              <Label>加码系数（每格 +X%，如 0.05）</Label>
-              <Input type="number" step="0.001" value={form.incrementPct} onChange={(e) => updateField('incrementPct', Number(e.target.value))} />
+              <Label htmlFor="increment-pct">加码系数（每格 +X%，如 0.05）</Label>
+              <Input id="increment-pct" type="number" step="0.001" value={form.incrementPct} onChange={(e) => updateField('incrementPct', Number(e.target.value))} />
             </CardContent>
           </Card>
         ) : null}
@@ -185,10 +197,10 @@ export default function GridPlanCreate() {
               {(['small', 'mid', 'large'] as const).map((k) => (
                 <div key={k} className="space-y-2">
                   <p className="font-medium">{k === 'small' ? '小网' : k === 'mid' ? '中网' : '大网'}</p>
-                  <Label>间距</Label>
-                  <Input type="number" step="0.001" value={form.multiGridConfig[k].spacingPct} onChange={(e) => updateNested(`multiGridConfig.${k}.spacingPct`, Number(e.target.value))} />
-                  <Label>资金占比（0-1）</Label>
-                  <Input type="number" step="0.1" value={form.multiGridConfig[k].capitalPct} onChange={(e) => updateNested(`multiGridConfig.${k}.capitalPct`, Number(e.target.value))} />
+                  <Label htmlFor={`multiGridConfig-${k}-spacingPct`}>间距</Label>
+                  <Input id={`multiGridConfig-${k}-spacingPct`} type="number" step="0.001" value={form.multiGridConfig[k].spacingPct} onChange={(e) => updateNested(`multiGridConfig.${k}.spacingPct`, Number(e.target.value))} />
+                  <Label htmlFor={`multiGridConfig-${k}-capitalPct`}>资金占比（0-1）</Label>
+                  <Input id={`multiGridConfig-${k}-capitalPct`} type="number" step="0.1" value={form.multiGridConfig[k].capitalPct} onChange={(e) => updateNested(`multiGridConfig.${k}.capitalPct`, Number(e.target.value))} />
                 </div>
               ))}
             </CardContent>
