@@ -1,1 +1,185 @@
-export default function GridPlanCreate() { return <div>GridPlanCreate</div> }
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useEtfs } from '@/hooks/useEtfs'
+import { savePlanWithLevels } from '@/hooks/useGridPlans'
+import PageHeader from '@/components/PageHeader'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import type { GridVersion, GridPlan } from '@/types'
+
+const defaultPlan: Omit<GridPlan, 'id' | 'createdAt' | 'updatedAt'> = {
+  name: '',
+  etfId: '',
+  version: '1.0',
+  basePrice: 0,
+  gridSpacingPct: 0.05,
+  gridCount: 10,
+  baseAmountPerGrid: 10_000,
+  profitRetentionMode: 'none',
+  incrementPct: 0.05,
+  multiGridConfig: {
+    small: { spacingPct: 0.05, capitalPct: 1 },
+    mid: { spacingPct: 0.15, capitalPct: 0 },
+    large: { spacingPct: 0.3, capitalPct: 0 },
+  },
+  dynamicSpacingEnabled: false,
+  trendFilterEnabled: false,
+  stopLossRules: {
+    level1: { drawdownPct: 0.15, action: '暂停新买入，保留已挂卖单' },
+    level2: { deployedPct: 0.6, drawdownPct: 0, action: '网格减半，间距扩大至8%' },
+    level3: { deployedPct: 0.8, drawdownPct: 0.25, action: '无条件停止网格，转为长期持有' },
+  },
+  status: 'active',
+}
+
+export default function GridPlanCreate() {
+  const { etfs } = useEtfs()
+  const navigate = useNavigate()
+  const [form, setForm] = useState(defaultPlan)
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!form.etfId) return
+    const id = await savePlanWithLevels(form)
+    navigate(`/plans/${id}`)
+  }
+
+  function updateField<K extends keyof typeof form>(key: K, value: typeof form[K]) {
+    setForm((prev) => ({ ...prev, [key]: value }))
+  }
+
+  function updateNested(path: string, value: number) {
+    setForm((prev) => {
+      const next = { ...prev }
+      const keys = path.split('.')
+      let cur: any = next
+      for (let i = 0; i < keys.length - 1; i++) cur = cur[keys[i]]
+      cur[keys[keys.length - 1]] = value
+      return next
+    })
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="新建网格计划" />
+      <form onSubmit={handleSubmit} className="grid gap-4 md:grid-cols-2">
+        <Card className="md:col-span-2">
+          <CardHeader>
+            <CardTitle>基础参数</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 md:grid-cols-2">
+            <div>
+              <Label>计划名称</Label>
+              <Input value={form.name} onChange={(e) => updateField('name', e.target.value)} required />
+            </div>
+            <div>
+              <Label>标的 ETF</Label>
+              <Select value={form.etfId} onValueChange={(v) => updateField('etfId', v)}>
+                <SelectTrigger><SelectValue placeholder="选择 ETF" /></SelectTrigger>
+                <SelectContent>
+                  {etfs.map((e) => (
+                    <SelectItem key={e.id} value={e.id}>{e.code} {e.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>策略版本</Label>
+              <Select value={form.version} onValueChange={(v) => updateField('version', v as GridVersion)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1.0">1.0 基础网格</SelectItem>
+                  <SelectItem value="2.1">2.1 留利润</SelectItem>
+                  <SelectItem value="2.2">2.2 逐格加码</SelectItem>
+                  <SelectItem value="2.3">2.3 大中小网并行</SelectItem>
+                  <SelectItem value="combined">综合优化</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>基准价（元）</Label>
+              <Input type="number" step="0.001" value={form.basePrice || ''} onChange={(e) => updateField('basePrice', Number(e.target.value))} required />
+            </div>
+            <div>
+              <Label>网格间距（如 0.05 = 5%）</Label>
+              <Input type="number" step="0.001" value={form.gridSpacingPct || ''} onChange={(e) => updateField('gridSpacingPct', Number(e.target.value))} required />
+            </div>
+            <div>
+              <Label>格数</Label>
+              <Input type="number" value={form.gridCount || ''} onChange={(e) => updateField('gridCount', Number(e.target.value))} required />
+            </div>
+            <div>
+              <Label>每格基础金额（元）</Label>
+              <Input type="number" step="100" value={form.baseAmountPerGrid || ''} onChange={(e) => updateField('baseAmountPerGrid', Number(e.target.value))} required />
+            </div>
+          </CardContent>
+        </Card>
+
+        {form.version === '2.1' || form.version === 'combined' ? (
+          <Card>
+            <CardHeader><CardTitle>留利润（2.1）</CardTitle></CardHeader>
+            <CardContent>
+              <Select value={form.profitRetentionMode} onValueChange={(v) => updateField('profitRetentionMode', v as any)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">不留</SelectItem>
+                  <SelectItem value="single">留单份利润</SelectItem>
+                  <SelectItem value="double">留双份利润</SelectItem>
+                  <SelectItem value="triple">留三份利润</SelectItem>
+                </SelectContent>
+              </Select>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {form.version === '2.2' || form.version === 'combined' ? (
+          <Card>
+            <CardHeader><CardTitle>逐格加码（2.2）</CardTitle></CardHeader>
+            <CardContent>
+              <Label>加码系数（每格 +X%，如 0.05）</Label>
+              <Input type="number" step="0.001" value={form.incrementPct || ''} onChange={(e) => updateField('incrementPct', Number(e.target.value))} />
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {form.version === '2.3' || form.version === 'combined' ? (
+          <Card className="md:col-span-2">
+            <CardHeader><CardTitle>大中小网并行（2.3）</CardTitle></CardHeader>
+            <CardContent className="grid gap-4 md:grid-cols-3">
+              {(['small', 'mid', 'large'] as const).map((k) => (
+                <div key={k} className="space-y-2">
+                  <p className="font-medium">{k === 'small' ? '小网' : k === 'mid' ? '中网' : '大网'}</p>
+                  <Label>间距</Label>
+                  <Input type="number" step="0.001" value={form.multiGridConfig[k].spacingPct || ''} onChange={(e) => updateNested(`multiGridConfig.${k}.spacingPct`, Number(e.target.value))} />
+                  <Label>资金占比（0-1）</Label>
+                  <Input type="number" step="0.1" value={form.multiGridConfig[k].capitalPct || ''} onChange={(e) => updateNested(`multiGridConfig.${k}.capitalPct`, Number(e.target.value))} />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        ) : null}
+
+        <Card className="md:col-span-2">
+          <CardHeader><CardTitle>优化开关</CardTitle></CardHeader>
+          <CardContent className="flex gap-4">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={form.dynamicSpacingEnabled} onChange={(e) => updateField('dynamicSpacingEnabled', e.target.checked)} />
+              动态间距（根据 HV20）
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={form.trendFilterEnabled} onChange={(e) => updateField('trendFilterEnabled', e.target.checked)} />
+              趋势过滤（MA20/MA60）
+            </label>
+          </CardContent>
+        </Card>
+
+        <div className="md:col-span-2">
+          <Button type="submit" className="w-full md:w-auto">创建计划</Button>
+        </div>
+      </form>
+    </div>
+  )
+}

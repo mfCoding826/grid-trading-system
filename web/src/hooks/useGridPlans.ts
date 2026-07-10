@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/db/db'
+import { generateGridLevels } from '@/lib/gridMath'
 import type { GridPlan, GridLevel } from '@/types'
 
 export function useGridPlans() {
@@ -19,6 +20,22 @@ export function useGridLevels(planId: string) {
     [] as GridLevel[]
   )
   return { levels }
+}
+
+export async function savePlanWithLevels(
+  plan: Omit<GridPlan, 'id' | 'createdAt' | 'updatedAt'>
+): Promise<string> {
+  const now = Date.now()
+  const id = crypto.randomUUID()
+  const levels = generateGridLevels({ ...plan, id, createdAt: now, updatedAt: now } as GridPlan).map((l) => ({
+    ...l,
+    id: crypto.randomUUID(),
+  }))
+  await db.transaction('rw', db.gridPlans, db.gridLevels, async () => {
+    await db.gridPlans.add({ ...plan, id, createdAt: now, updatedAt: now })
+    await db.gridLevels.bulkAdd(levels)
+  })
+  return id
 }
 
 export async function addGridPlan(plan: Omit<GridPlan, 'id' | 'createdAt' | 'updatedAt'>) {
