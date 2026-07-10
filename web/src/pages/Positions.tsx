@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useGridPlans, useGridLevels } from '@/hooks/useGridPlans'
 import { useTrades, recordTrade } from '@/hooks/useTrades'
+import { useAccount } from '@/hooks/useAccount'
 import PageHeader from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,8 +29,10 @@ export default function Positions() {
   const selectedLevel = levels.find((l) => l.id === levelId)
 
   const totalPositionValue = positions.reduce((sum, p) => sum.plus(new Decimal(p.shares).mul(p.avgCost)), new Decimal(0)).toNumber()
-  const account = { totalCapital: 100_000 } // 后续从 settings/account 读取
-  const baseRatio = account.totalCapital > 0 ? new Decimal(totalPositionValue).div(account.totalCapital).toNumber() : 0
+  const { account } = useAccount()
+  const baseRatio = (account?.totalCapital ?? 0) > 0
+    ? new Decimal(totalPositionValue).div(account?.totalCapital ?? 0).toNumber()
+    : 0
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()

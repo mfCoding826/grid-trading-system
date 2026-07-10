@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import * as XLSX from 'xlsx'
 import { useGridPlans } from '@/hooks/useGridPlans'
+import { useAccount } from '@/hooks/useAccount'
 import { saveBacktestResult } from '@/hooks/useBacktests'
 import { runBacktest } from '@/lib/backtest'
 import PageHeader from '@/components/PageHeader'
@@ -15,6 +16,7 @@ import type { PriceBar } from '@/types'
 
 export default function Backtest() {
   const { plans } = useGridPlans()
+  const { account } = useAccount()
   const [planId, setPlanId] = useState('')
   const [prices, setPrices] = useState<PriceBar[]>([])
   const [result, setResult] = useState<ReturnType<typeof runBacktest> | null>(null)
@@ -51,7 +53,7 @@ export default function Backtest() {
   async function handleRun() {
     if (!plan || prices.length === 0) return
     const res = runBacktest(plan, prices, {
-      totalCapital: 100_000,
+      totalCapital: account?.totalCapital ?? 100_000,
       reservedRatio: 0.2,
       commissionRate: 0.00005,
       spreadPct: 0.001,
