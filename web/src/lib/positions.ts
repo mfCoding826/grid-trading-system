@@ -10,7 +10,7 @@ export function recalcPositions(trades: Trade[]): Position[] {
 
   const positions: Position[] = []
   for (const [gridLevelId, list] of byLevel.entries()) {
-    const sorted = list.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    const sorted = [...list].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
     let shares = new Decimal(0)
     let cost = new Decimal(0)
     let retained = new Decimal(0)
