@@ -31,4 +31,31 @@ describe('runBacktest', () => {
     expect(result.equityCurve.length).toBe(bars().length)
     expect(result.metrics.totalCycles).toBeGreaterThan(0)
   })
+
+  it('records buy trades when price drops', () => {
+    const result = runBacktest(plan, bars(), { totalCapital: 100_000, reservedRatio: 0.2, commissionRate: 0.00005, spreadPct: 0.001, slippagePct: 0.0005 })
+    const buyTrades = result.trades.filter((t) => t.side === 'buy')
+    expect(buyTrades.length).toBeGreaterThan(0)
+  })
+
+  it('records sell trades when price recovers', () => {
+    const result = runBacktest(plan, bars(), { totalCapital: 100_000, reservedRatio: 0.2, commissionRate: 0.00005, spreadPct: 0.001, slippagePct: 0.0005 })
+    const sellTrades = result.trades.filter((t) => t.side === 'sell')
+    expect(sellTrades.length).toBeGreaterThan(0)
+  })
+
+  it('reports total cycles equal to the number of sell trades', () => {
+    const result = runBacktest(plan, bars(), { totalCapital: 100_000, reservedRatio: 0.2, commissionRate: 0.00005, spreadPct: 0.001, slippagePct: 0.0005 })
+    const sellTrades = result.trades.filter((t) => t.side === 'sell')
+    expect(result.metrics.totalCycles).toBe(sellTrades.length)
+  })
+
+  it('produces an equity curve with one point per input bar', () => {
+    const inputBars = bars()
+    const result = runBacktest(plan, inputBars, { totalCapital: 100_000, reservedRatio: 0.2, commissionRate: 0.00005, spreadPct: 0.001, slippagePct: 0.0005 })
+    expect(result.equityCurve.length).toBe(inputBars.length)
+    result.equityCurve.forEach((point, i) => {
+      expect(point.date).toBe(inputBars[i].date)
+    })
+  })
 })

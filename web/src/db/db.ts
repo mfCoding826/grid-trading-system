@@ -21,7 +21,7 @@ class TradingDb extends Dexie {
 
   constructor() {
     super('BandGridTradingDB')
-    this.version(1).stores({
+    this.version(2).stores({
       etfs: 'id, code',
       accounts: 'id',
       gridPlans: 'id, etfId, status',
@@ -29,7 +29,7 @@ class TradingDb extends Dexie {
       trades: 'id, planId, gridLevelId, date',
       positions: 'id, planId, gridLevelId, status',
       priceHistory: 'id, etfId, date',
-      backtestResults: 'id, planId',
+      backtestResults: 'id, planId, createdAt',
       dailyChecklists: 'id, date',
       weeklyReviews: 'id, weekEnding',
       disciplineLogs: 'id, date',
