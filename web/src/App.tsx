@@ -12,6 +12,7 @@ const DailyOps = lazy(() => import('./pages/DailyOps'))
 const Reflection = lazy(() => import('./pages/Reflection'))
 const Emergency = lazy(() => import('./pages/Emergency'))
 const Glossary = lazy(() => import('./pages/Glossary'))
+const HeldPlans = lazy(() => import('./pages/HeldPlans'))
 const Settings = lazy(() => import('./pages/Settings'))
 
 export default function App() {
@@ -24,6 +25,7 @@ export default function App() {
           <Route path="/plans/new" element={<GridPlanCreate />} />
           <Route path="/plans/:id" element={<GridPlanDetail />} />
           <Route path="/positions" element={<Positions />} />
+          <Route path="/held-plans" element={<HeldPlans />} />
           <Route path="/backtest" element={<Backtest />} />
           <Route path="/daily" element={<DailyOps />} />
           <Route path="/reflection" element={<Reflection />} />
