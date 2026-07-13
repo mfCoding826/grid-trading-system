@@ -1,27 +1,52 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Settings from './Settings'
 import * as useAccount from '@/hooks/useAccount'
+import { db } from '@/db/db'
 
 vi.mock('@/hooks/useAccount')
+vi.mock('@/db/seed', () => ({
+  seedEtfs: vi.fn().mockResolvedValue(undefined),
+}))
+vi.mock('@/db/seedGlossary', () => ({
+  seedGlossaryTerms: vi.fn().mockResolvedValue(undefined),
+}))
+vi.mock('@/db/db', async () => {
+  const actual = await vi.importActual('@/db/db')
+  return {
+    ...actual,
+    getOrCreateAccount: vi.fn().mockResolvedValue({
+      id: 'seeded-account',
+      totalCapital: 100_000,
+      reservedRatio: 0.2,
+      idleYieldTarget: 0.02,
+    }),
+  }
+})
 
 describe('Settings', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetAllMocks()
     vi.mocked(useAccount.useAccount).mockReturnValue({
       account: { id: 'a1', totalCapital: 100_000, reservedRatio: 0.2, idleYieldTarget: 0.02 },
     })
     vi.mocked(useAccount.updateAccount).mockResolvedValue(1)
+    await db.delete()
+    await db.open()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('renders account inputs and data management buttons', () => {
     render(<Settings />)
 
     expect(screen.getByRole('heading', { name: /设置/ })).toBeInTheDocument()
-    expect(screen.getByLabelText(/总资金/)).toHaveValue('100000.00')
-    expect(screen.getByLabelText(/预留比例/)).toHaveValue('20')
-    expect(screen.getByLabelText(/闲钱收益目标/)).toHaveValue('2.00')
+    expect(screen.getByLabelText(/总资金/)).toHaveValue(100000.00)
+    expect(screen.getByLabelText(/预留比例/)).toHaveValue(20)
+    expect(screen.getByLabelText(/闲钱收益目标/)).toHaveValue(2.00)
     expect(screen.getByRole('button', { name: /保存账户设置/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /导出数据/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /导入数据/ })).toBeInTheDocument()
@@ -51,6 +76,70 @@ describe('Settings', () => {
         reservedRatio: 0.25,
         idleYieldTarget: 0.035,
       })
+    })
+  })
+
+  it('exports data and revokes the object url', async () => {
+    const createObjectURLSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-url')
+    const revokeObjectURLSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+
+    render(<Settings />)
+    await userEvent.click(screen.getByRole('button', { name: /导出数据/ }))
+
+    await waitFor(() => {
+      expect(createObjectURLSpy).toHaveBeenCalled()
+    })
+    await waitFor(() => {
+      expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:mock-url')
+    })
+  })
+
+  it('imports data when a valid backup file is selected and confirmed', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    const backup = {
+      etfs: [],
+      accounts: [
+        { id: 'imported-account', totalCapital: 99_999, reservedRatio: 0.3, idleYieldTarget: 0.03 },
+      ],
+      gridPlans: [],
+      gridLevels: [],
+      trades: [],
+      positions: [],
+      priceHistory: [],
+      backtestResults: [],
+      dailyChecklists: [],
+      weeklyReviews: [],
+      disciplineLogs: [],
+      glossaryTerms: [],
+    }
+    const file = new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
+
+    render(<Settings />)
+    await userEvent.upload(screen.getByTestId('import-file-input'), file)
+
+    await waitFor(() => {
+      expect(confirmSpy).toHaveBeenCalledWith('导入将覆盖当前所有数据，确定继续？')
+    })
+
+    const imported = await db.accounts.get('imported-account')
+    expect(imported).toBeDefined()
+    expect(imported?.totalCapital).toBe(99_999)
+  })
+
+  it('clears all data when clear button is clicked and confirmed', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    await db.accounts.add({ id: 'old-account', totalCapital: 1, reservedRatio: 0, idleYieldTarget: 0 })
+
+    render(<Settings />)
+    await userEvent.click(screen.getByRole('button', { name: /清空所有数据/ }))
+
+    expect(confirmSpy).toHaveBeenCalledWith('确定要清空所有数据吗？此操作不可恢复。')
+
+    await waitFor(async () => {
+      const old = await db.accounts.get('old-account')
+      expect(old).toBeUndefined()
     })
   })
 })

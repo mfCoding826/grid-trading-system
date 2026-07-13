@@ -59,19 +59,27 @@ export default function Settings() {
     e.preventDefault()
     if (!account) return
 
-    const total = parseFloat(totalCapital)
-    const reserved = parseFloat(reservedRatio) / 100
-    const idle = parseFloat(idleYieldTarget) / 100
+    let total: number
+    let reserved: number
+    let idle: number
+    try {
+      total = new Decimal(totalCapital).toNumber()
+      reserved = new Decimal(reservedRatio).div(100).toNumber()
+      idle = new Decimal(idleYieldTarget).div(100).toNumber()
+    } catch {
+      window.alert('请输入有效的数字')
+      return
+    }
 
-    if (!Number.isFinite(total) || total < 0) {
+    if (total < 0) {
       window.alert('总资金必须是非负数')
       return
     }
-    if (!Number.isFinite(reserved) || reserved < 0 || reserved > 1) {
+    if (reserved < 0 || reserved > 1) {
       window.alert('预留比例必须在 0%–100% 之间')
       return
     }
-    if (!Number.isFinite(idle) || idle < 0) {
+    if (idle < 0) {
       window.alert('闲钱收益目标必须是非负数')
       return
     }
@@ -101,7 +109,7 @@ export default function Settings() {
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
-    URL.revokeObjectURL(url)
+    setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
   async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
@@ -173,6 +181,9 @@ export default function Settings() {
               <Label htmlFor="totalCapital">总资金（元）</Label>
               <Input
                 id="totalCapital"
+                type="number"
+                step="0.01"
+                min="0"
                 value={totalCapital}
                 onChange={(e) => setTotalCapital(e.target.value)}
                 placeholder="例如 100000"
@@ -182,6 +193,10 @@ export default function Settings() {
               <Label htmlFor="reservedRatio">预留比例（%）</Label>
               <Input
                 id="reservedRatio"
+                type="number"
+                step="0.01"
+                min="0"
+                max="100"
                 value={reservedRatio}
                 onChange={(e) => setReservedRatio(e.target.value)}
                 placeholder="例如 20"
@@ -191,6 +206,9 @@ export default function Settings() {
               <Label htmlFor="idleYieldTarget">闲钱收益目标（%）</Label>
               <Input
                 id="idleYieldTarget"
+                type="number"
+                step="0.01"
+                min="0"
                 value={idleYieldTarget}
                 onChange={(e) => setIdleYieldTarget(e.target.value)}
                 placeholder="例如 2"
