@@ -7,15 +7,13 @@ import * as useGridPlans from '@/hooks/useGridPlans'
 import * as useTrades from '@/hooks/useTrades'
 import * as useDailyChecklists from '@/hooks/useDailyChecklists'
 import * as useBacktests from '@/hooks/useBacktests'
-import * as useLiveQueryModule from 'dexie-react-hooks'
-import type { BacktestResult, DailyChecklist, GridPlan, Trade } from '@/types'
+import type { BacktestResult, DailyChecklist, GridPlan, GridLevel, Trade } from '@/types'
 
 vi.mock('@/hooks/useAccount')
 vi.mock('@/hooks/useGridPlans')
 vi.mock('@/hooks/useTrades')
 vi.mock('@/hooks/useDailyChecklists')
 vi.mock('@/hooks/useBacktests')
-vi.mock('dexie-react-hooks')
 
 function makePlan(overrides: Partial<GridPlan> & { id: string; name: string }): GridPlan {
   return {
@@ -86,6 +84,23 @@ function makeTrade(overrides: Partial<Trade> & { id: string }): Trade {
   } as Trade
 }
 
+function makeLevel(overrides: Partial<GridLevel> & { planId: string }): GridLevel {
+  return {
+    id: 'l1',
+    levelIndex: 0,
+    gridType: 'small',
+    buyPrice: 1.0,
+    sellPrice: 1.05,
+    baseAmount: 70_000,
+    actualAmount: 70_000,
+    coefficient: 1,
+    shares: 70_000,
+    status: 'bought',
+    tradeIds: [],
+    ...overrides,
+  }
+}
+
 function renderDashboard() {
   return render(
     <MemoryRouter>
@@ -101,10 +116,10 @@ describe('Dashboard', () => {
       account: { id: 'a1', totalCapital: 100_000, reservedRatio: 0.2, idleYieldTarget: 0.02 },
     })
     vi.mocked(useGridPlans.useGridPlans).mockReturnValue({ plans: [] })
+    vi.mocked(useGridPlans.useAllGridLevels).mockReturnValue({ levels: [] })
     vi.mocked(useTrades.useTrades).mockReturnValue({ trades: [], positions: [] })
     vi.mocked(useDailyChecklists.useDailyChecklist).mockReturnValue({ checklist: undefined })
     vi.mocked(useBacktests.useBacktests).mockReturnValue({ results: [] })
-    vi.mocked(useLiveQueryModule.useLiveQuery).mockReturnValue([])
   })
 
   it('renders KPI cards and page header', () => {
@@ -173,5 +188,27 @@ describe('Dashboard', () => {
     renderDashboard()
 
     expect(screen.getByText(/1 \/ 2/)).toBeInTheDocument()
+  })
+
+  it('renders loading state while grid levels are loading', () => {
+    vi.mocked(useGridPlans.useAllGridLevels).mockReturnValue({ levels: undefined })
+
+    renderDashboard()
+
+    expect(screen.getByText(/加载中/)).toBeInTheDocument()
+    expect(screen.queryByText(/总资金/)).not.toBeInTheDocument()
+  })
+
+  it('renders highest emergency level when a plan triggers it', () => {
+    vi.mocked(useGridPlans.useGridPlans).mockReturnValue({
+      plans: [makePlan({ id: 'p1', name: '沪深300网格', basePrice: 0.7 })],
+    })
+    vi.mocked(useGridPlans.useAllGridLevels).mockReturnValue({
+      levels: [makeLevel({ planId: 'p1', buyPrice: 1.0, actualAmount: 70_000, shares: 70_000 })],
+    })
+
+    renderDashboard()
+
+    expect(screen.getByText(/Level 3/)).toBeInTheDocument()
   })
 })

@@ -22,6 +22,11 @@ export function useGridLevels(planId: string) {
   return { levels }
 }
 
+export function useAllGridLevels() {
+  const levels = useLiveQuery(() => db.gridLevels.toArray(), [], undefined)
+  return { levels }
+}
+
 export async function savePlanWithLevels(
   plan: Omit<GridPlan, 'id' | 'createdAt' | 'updatedAt'>
 ): Promise<string> {

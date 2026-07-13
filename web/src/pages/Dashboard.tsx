@@ -1,8 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { useLiveQuery } from 'dexie-react-hooks'
+import Decimal from 'decimal.js'
 import { useAccount } from '@/hooks/useAccount'
-import { useGridPlans } from '@/hooks/useGridPlans'
+import { useGridPlans, useAllGridLevels } from '@/hooks/useGridPlans'
 import { useTrades } from '@/hooks/useTrades'
 import { useDailyChecklist } from '@/hooks/useDailyChecklists'
 import { useBacktests } from '@/hooks/useBacktests'
@@ -15,7 +15,6 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import { db } from '@/db/db'
 import type { GridLevel } from '@/types'
 
 function todayStr() {
@@ -33,7 +32,7 @@ function severityFromLevel(level: number): 'green' | 'yellow' | 'orange' | 'red'
   return 'green'
 }
 
-function KpiCard({ title, value, children }: { title: string; value: string; children?: React.ReactNode }) {
+function KpiCard({ title, value, children }: { title: string; value: string; children?: ReactNode }) {
   return (
     <Card>
       <CardHeader className="pb-2">
@@ -53,36 +52,38 @@ export default function Dashboard() {
   const { trades, positions } = useTrades()
   const { checklist } = useDailyChecklist(todayStr())
   const { results: backtests } = useBacktests()
+  const { levels } = useAllGridLevels()
 
-  const totalCapital = account?.totalCapital ?? 0
+  if (levels === undefined) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="首页">
+          <span className="text-sm text-muted-foreground">{todayStr()}</span>
+        </PageHeader>
+        <div className="flex h-64 items-center justify-center text-muted-foreground">加载中...</div>
+      </div>
+    )
+  }
+
+  const totalCapital = new Decimal(account?.totalCapital ?? 0)
   const reservedRatio = account?.reservedRatio ?? 0
-  const reservedCapital = totalCapital * reservedRatio
-  const positionValue = useMemo(() => calcPositionValue(positions), [positions])
-  const deployableCash = totalCapital * (1 - reservedRatio) - positionValue
+  const reservedCapital = totalCapital.mul(reservedRatio)
+  const positionValue = useMemo(() => new Decimal(calcPositionValue(positions)), [positions])
+  const deployableCash = totalCapital.minus(reservedCapital).minus(positionValue)
   const baseRatio = useMemo(
-    () => calcBasePositionRatio(positionValue, totalCapital),
+    () => calcBasePositionRatio(positionValue.toNumber(), totalCapital.toNumber()),
     [positionValue, totalCapital]
   )
 
   const activePlans = useMemo(() => plans.filter((p) => p.status === 'active'), [plans])
-  const activePlanIds = useMemo(() => activePlans.map((p) => p.id), [activePlans])
-
-  const activeLevels = useLiveQuery(
-    () =>
-      activePlanIds.length > 0
-        ? db.gridLevels.where('planId').anyOf(activePlanIds).toArray()
-        : Promise.resolve([] as GridLevel[]),
-    [activePlanIds.join(',')],
-    [] as GridLevel[]
-  )
 
   const remainingRequired = useMemo(
-    () => calcRemainingRequired(plans, activeLevels ?? []),
-    [plans, activeLevels]
+    () => calcRemainingRequired(plans, levels),
+    [plans, levels]
   )
 
-  const cashCoverage = useMemo(
-    () => calcCashCoverage(deployableCash, remainingRequired),
+  const cashCoverageValue = useMemo(
+    () => calcCashCoverage(deployableCash.toNumber(), remainingRequired),
     [deployableCash, remainingRequired]
   )
 
@@ -96,23 +97,30 @@ export default function Dashboard() {
 
   const highestEmergencyLevel = useMemo(() => {
     const byPlan = new Map<string, GridLevel[]>()
-    for (const l of activeLevels ?? []) {
+    for (const l of levels) {
       if (!byPlan.has(l.planId)) byPlan.set(l.planId, [])
       byPlan.get(l.planId)!.push(l)
     }
 
-    const deployableCapital = totalCapital * (1 - reservedRatio)
+    const deployableCapital = totalCapital.mul(1 - reservedRatio).toNumber()
     let maxLevel = 0
     for (const plan of activePlans) {
-      const levels = byPlan.get(plan.id) ?? []
-      const assessment = assessPlanEmergency(plan, levels, plan.basePrice, deployableCapital)
+      const planLevels = byPlan.get(plan.id) ?? []
+      const assessment = assessPlanEmergency(plan, planLevels, plan.basePrice, deployableCapital)
       maxLevel = Math.max(maxLevel, assessment.evaluation.level)
     }
     return maxLevel
-  }, [activePlans, activeLevels, totalCapital, reservedRatio])
+  }, [activePlans, levels, totalCapital, reservedRatio])
 
-  const latestBacktest = backtests[0]
-  const recentTrades = useMemo(() => [...trades].reverse().slice(0, 5), [trades])
+  const latestBacktest = useMemo(
+    () => [...backtests].sort((a, b) => b.createdAt - a.createdAt)[0],
+    [backtests]
+  )
+
+  const recentTrades = useMemo(
+    () => [...trades].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5),
+    [trades]
+  )
 
   const checklistProgress = useMemo(() => {
     if (!checklist) return { checked: 0, total: 0 }
@@ -136,15 +144,15 @@ export default function Dashboard() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <KpiCard title="总资金" value={`¥${totalCapital.toFixed(2)}`} />
         <KpiCard title="预留资金" value={`¥${reservedCapital.toFixed(2)}`}>
-          <p className="text-xs text-muted-foreground">{(reservedRatio * 100).toFixed(0)}% of total</p>
+          <p className="text-xs text-muted-foreground">{new Decimal(reservedRatio).mul(100).toFixed(0)}% of total</p>
         </KpiCard>
         <KpiCard title="可投现金" value={`¥${deployableCash.toFixed(2)}`} />
         <KpiCard title="计划状态" value={`${planStatusCounts.active} / ${planStatusCounts.paused} / ${planStatusCounts.stopped}`}>
           <p className="text-xs text-muted-foreground">活跃 / 暂停 / 停止</p>
         </KpiCard>
         <KpiCard title="持仓市值" value={`¥${positionValue.toFixed(2)}`} />
-        <KpiCard title="底仓占比" value={`${(baseRatio * 100).toFixed(1)}%`} />
-        <KpiCard title="现金覆盖率" value={Number.isFinite(cashCoverage) ? `${cashCoverage.toFixed(2)}x` : '∞'} />
+        <KpiCard title="底仓占比" value={`${new Decimal(baseRatio).mul(100).toFixed(1)}%`} />
+        <KpiCard title="现金覆盖率" value={Number.isFinite(cashCoverageValue) ? `${new Decimal(cashCoverageValue).toFixed(2)}x` : '∞'} />
         <KpiCard
           title="今日清单"
           value={checklist ? `${checklistProgress.checked} / ${checklistProgress.total}` : '-'}
@@ -234,9 +242,9 @@ export default function Dashboard() {
                       <TableCell>{t.date}</TableCell>
                       <TableCell>{plan?.name ?? t.planId}</TableCell>
                       <TableCell>{t.side === 'buy' ? '买入' : '卖出'}</TableCell>
-                      <TableCell>{t.price.toFixed(3)}</TableCell>
+                      <TableCell>{new Decimal(t.price).toFixed(3)}</TableCell>
                       <TableCell>{t.shares}</TableCell>
-                      <TableCell>{t.amount.toFixed(2)}</TableCell>
+                      <TableCell>{new Decimal(t.amount).toFixed(2)}</TableCell>
                     </TableRow>
                   )
                 })}
