@@ -34,9 +34,12 @@ function timestampLabel(): string {
 }
 
 function isBackup(data: unknown): data is Backup {
-  if (typeof data !== 'object' || data === null) return false
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return false
   const obj = data as Record<string, unknown>
-  return TABLE_NAMES.every((name) => Array.isArray(obj[name]))
+  return TABLE_NAMES.every((name) => {
+    const value = obj[name]
+    return value === undefined || Array.isArray(value)
+  })
 }
 
 export default function Settings() {
@@ -45,12 +48,13 @@ export default function Settings() {
   const [reservedRatio, setReservedRatio] = useState('')
   const [idleYieldTarget, setIdleYieldTarget] = useState('')
   const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (account) {
       setTotalCapital(new Decimal(account.totalCapital).toFixed(2))
-      setReservedRatio(new Decimal(account.reservedRatio).mul(100).toFixed(0))
+      setReservedRatio(new Decimal(account.reservedRatio).mul(100).toFixed(2))
       setIdleYieldTarget(new Decimal(account.idleYieldTarget).mul(100).toFixed(2))
     }
   }, [account])
@@ -91,6 +95,8 @@ export default function Settings() {
         reservedRatio: reserved,
         idleYieldTarget: idle,
       })
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2000)
     } finally {
       setSaving(false)
     }
@@ -149,12 +155,6 @@ export default function Settings() {
         }
       }
     )
-
-    if (window.confirm('导入完成。是否重新 seed 默认 ETF 与术语数据？')) {
-      await seedEtfs()
-      await getOrCreateAccount()
-      await seedGlossaryTerms()
-    }
   }
 
   async function handleClearAll() {
@@ -214,7 +214,8 @@ export default function Settings() {
                 placeholder="例如 2"
               />
             </div>
-            <div className="flex justify-end">
+            <div className="flex items-center justify-end gap-2">
+              {saved && <span className="text-sm text-green-600">已保存</span>}
               <Button type="submit" disabled={saving || !account}>
                 保存账户设置
               </Button>

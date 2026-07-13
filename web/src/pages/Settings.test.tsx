@@ -29,7 +29,7 @@ describe('Settings', () => {
   beforeEach(async () => {
     vi.resetAllMocks()
     vi.mocked(useAccount.useAccount).mockReturnValue({
-      account: { id: 'a1', totalCapital: 100_000, reservedRatio: 0.2, idleYieldTarget: 0.02 },
+      account: { id: 'a1', totalCapital: 100_000, reservedRatio: 0.205, idleYieldTarget: 0.02 },
     })
     vi.mocked(useAccount.updateAccount).mockResolvedValue(1)
     await db.delete()
@@ -45,7 +45,7 @@ describe('Settings', () => {
 
     expect(screen.getByRole('heading', { name: /设置/ })).toBeInTheDocument()
     expect(screen.getByLabelText(/总资金/)).toHaveValue(100000.00)
-    expect(screen.getByLabelText(/预留比例/)).toHaveValue(20)
+    expect(screen.getByLabelText(/预留比例/)).toHaveValue(20.50)
     expect(screen.getByLabelText(/闲钱收益目标/)).toHaveValue(2.00)
     expect(screen.getByRole('button', { name: /保存账户设置/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /导出数据/ })).toBeInTheDocument()
@@ -98,20 +98,9 @@ describe('Settings', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
 
     const backup = {
-      etfs: [],
       accounts: [
         { id: 'imported-account', totalCapital: 99_999, reservedRatio: 0.3, idleYieldTarget: 0.03 },
       ],
-      gridPlans: [],
-      gridLevels: [],
-      trades: [],
-      positions: [],
-      priceHistory: [],
-      backtestResults: [],
-      dailyChecklists: [],
-      weeklyReviews: [],
-      disciplineLogs: [],
-      glossaryTerms: [],
     }
     const file = new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
 
@@ -125,6 +114,21 @@ describe('Settings', () => {
     const imported = await db.accounts.get('imported-account')
     expect(imported).toBeDefined()
     expect(imported?.totalCapital).toBe(99_999)
+  })
+
+  it('rejects a backup with non-array table values', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {})
+
+    const backup = { accounts: { not: 'an array' } }
+    const file = new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
+
+    render(<Settings />)
+    await userEvent.upload(screen.getByTestId('import-file-input'), file)
+
+    await waitFor(() => {
+      expect(alertSpy).toHaveBeenCalledWith('备份文件格式不正确：顶层必须包含所有数据表数组')
+    })
   })
 
   it('clears all data when clear button is clicked and confirmed', async () => {
