@@ -167,6 +167,9 @@ export default function Dashboard() {
         </KpiCard>
         <KpiCard title="最高应急等级" value={`Level ${highestEmergencyLevel}`}>
           <RiskBadge severity={severityFromLevel(highestEmergencyLevel)} />
+          <p className="text-xs text-muted-foreground mt-1">
+            基于计划基准价估算，未接入实时行情
+          </p>
         </KpiCard>
       </div>
 

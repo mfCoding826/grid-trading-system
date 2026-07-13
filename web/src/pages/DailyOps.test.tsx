@@ -92,17 +92,12 @@ describe('DailyOps', () => {
     })
   })
 
-  it('restores computed cash default when the cash override input is cleared', async () => {
+  it('falls back to computed cash when the cash override input is non-numeric', async () => {
     render(<DailyOps />)
     await waitFor(() => expect(screen.getByLabelText(/可用现金/)).toBeInTheDocument())
 
     const cashInput = screen.getByLabelText(/可用现金/)
-    expect(cashInput).toHaveAttribute('placeholder', '100000')
-
-    await userEvent.type(cashInput, '50000')
-    await userEvent.clear(cashInput)
-    expect(cashInput).toHaveValue(null)
-    expect(cashInput).toHaveAttribute('placeholder', '100000')
+    await userEvent.type(cashInput, 'not-a-number')
 
     await userEvent.click(screen.getByRole('button', { name: /保存清单/ }))
 

@@ -108,7 +108,9 @@ describe('Settings', () => {
     await userEvent.upload(screen.getByTestId('import-file-input'), file)
 
     await waitFor(() => {
-      expect(confirmSpy).toHaveBeenCalledWith('导入将覆盖当前所有数据，确定继续？')
+      expect(confirmSpy).toHaveBeenCalledWith(
+        '导入将覆盖当前所有数据（标的、计划、交易、持仓、回测、清单、日志、名词解释等）。确定继续？'
+      )
     })
 
     const imported = await db.accounts.get('imported-account')

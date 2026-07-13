@@ -51,7 +51,10 @@ export default function DailyOps() {
     [plans, pendingLevels]
   )
 
-  const cash = cashOverride === '' ? computedCash : Number(cashOverride)
+  const cash = useMemo(() => {
+    const value = cashOverride === '' ? computedCash : Number(cashOverride)
+    return Number.isFinite(value) ? value : computedCash
+  }, [cashOverride, computedCash])
 
   const cashCoverage = useMemo(
     () => calcCashCoverage(cash, remainingRequired),

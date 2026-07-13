@@ -395,7 +395,7 @@ export default function Settings() {
       return
     }
 
-    if (!window.confirm('导入将覆盖当前所有数据，确定继续？')) return
+    if (!window.confirm('导入将覆盖当前所有数据（标的、计划、交易、持仓、回测、清单、日志、名词解释等）。确定继续？')) return
 
     for (const name of TABLE_NAMES) {
       const rows = parsed[name]
