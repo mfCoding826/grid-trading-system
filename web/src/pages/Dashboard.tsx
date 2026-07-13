@@ -71,17 +71,6 @@ export default function Dashboard() {
   const { results: backtests } = useBacktests()
   const { levels } = useAllGridLevels()
 
-  if (levels === undefined) {
-    return (
-      <div className="space-y-4">
-        <PageHeader title="首页">
-          <span className="text-sm text-muted-foreground">{todayStr()}</span>
-        </PageHeader>
-        <div className="flex h-64 items-center justify-center text-muted-foreground">加载中...</div>
-      </div>
-    )
-  }
-
   const totalCapital = useMemo(() => new Decimal(account?.totalCapital ?? 0), [account?.totalCapital])
   const reservedRatio = account?.reservedRatio ?? 0
   const reservedCapital = useMemo(() => totalCapital.mul(reservedRatio), [totalCapital, reservedRatio])
@@ -98,7 +87,7 @@ export default function Dashboard() {
   const activePlans = useMemo(() => plans.filter((p) => p.status === 'active'), [plans])
 
   const remainingRequired = useMemo(
-    () => calcRemainingRequired(plans, levels),
+    () => (levels ? calcRemainingRequired(plans, levels) : 0),
     [plans, levels]
   )
 
@@ -116,6 +105,7 @@ export default function Dashboard() {
   }, [plans])
 
   const highestEmergencyLevel = useMemo(() => {
+    if (!levels) return 0
     const byPlan = new Map<string, GridLevel[]>()
     for (const l of levels) {
       if (!byPlan.has(l.planId)) byPlan.set(l.planId, [])
@@ -144,6 +134,17 @@ export default function Dashboard() {
   )
 
   const checklistProgress = useMemo(() => countChecklistProgress(checklist), [checklist])
+
+  if (levels === undefined) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="首页">
+          <span className="text-sm text-muted-foreground">{todayStr()}</span>
+        </PageHeader>
+        <div className="flex h-64 items-center justify-center text-muted-foreground">加载中...</div>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">
