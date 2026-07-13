@@ -15,14 +15,30 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import type { GridLevel } from '@/types'
+import type { DailyChecklist, GridLevel } from '@/types'
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10)
 }
 
-function countChecked(obj: Record<string, unknown>): number {
-  return Object.values(obj).filter((v) => v === true).length
+const CHECKLIST_CHECKBOX_KEYS = {
+  preMarket: ['conditionsChecked', 'newsChecked', 'needManualIntervention'],
+  intraMarket: ['buyTriggered', 'sellTriggered', 'manualImpulse', 'extremeMovement'],
+  postMarket: ['tradesVerified', 'excelUpdated', 'idleCashInvested', 'disciplineLogWritten'],
+} as const
+
+function countChecklistProgress(checklist: DailyChecklist | undefined) {
+  let checked = 0
+  let total = 0
+  for (const section of ['preMarket', 'intraMarket', 'postMarket'] as const) {
+    const keys = CHECKLIST_CHECKBOX_KEYS[section]
+    const obj = checklist?.[section] ?? {}
+    for (const key of keys) {
+      total++
+      if (obj[key as keyof typeof obj]) checked++
+    }
+  }
+  return { checked, total }
 }
 
 function severityFromLevel(level: number): 'green' | 'yellow' | 'orange' | 'red' {
@@ -126,18 +142,7 @@ export default function Dashboard() {
     [trades]
   )
 
-  const checklistProgress = useMemo(() => {
-    if (!checklist) return { checked: 0, total: 0 }
-    const checked =
-      countChecked(checklist.preMarket) +
-      countChecked(checklist.intraMarket) +
-      countChecked(checklist.postMarket)
-    const total =
-      Object.keys(checklist.preMarket).length +
-      Object.keys(checklist.intraMarket).length +
-      Object.keys(checklist.postMarket).length
-    return { checked, total }
-  }, [checklist])
+  const checklistProgress = useMemo(() => countChecklistProgress(checklist), [checklist])
 
   return (
     <div className="space-y-4">

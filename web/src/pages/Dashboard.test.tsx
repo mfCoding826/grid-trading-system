@@ -173,13 +173,37 @@ describe('Dashboard', () => {
     expect(screen.getByText(/卖出/)).toBeInTheDocument()
   })
 
-  it('shows checklist progress when today checklist exists', () => {
+  it('counts only checkbox fields in checklist progress', () => {
     const checklist: DailyChecklist = {
       id: 'c1',
       date: new Date().toISOString().slice(0, 10),
-      preMarket: { conditionsChecked: true, newsChecked: false },
-      intraMarket: {},
-      postMarket: {},
+      preMarket: {
+        conditionsChecked: true,
+        newsChecked: false,
+        needManualIntervention: true,
+        cash: 50000,
+        positionValue: 30000,
+        interventionReason: '大盘波动较大',
+      },
+      intraMarket: {
+        buyTriggered: true,
+        sellTriggered: false,
+        manualImpulse: true,
+        extremeMovement: false,
+        buyLevel: 2,
+        buyPrice: 1.05,
+        sellLevel: 3,
+        sellPrice: 1.1,
+        impulseReason: '看到拉升',
+      },
+      postMarket: {
+        tradesVerified: true,
+        excelUpdated: false,
+        idleCashInvested: true,
+        disciplineLogWritten: false,
+        basePositionRatio: 0.3,
+        cashCoverage: 1.5,
+      },
       summary: '',
       emergencyTriggered: false,
     }
@@ -187,7 +211,7 @@ describe('Dashboard', () => {
 
     renderDashboard()
 
-    expect(screen.getByText(/1 \/ 2/)).toBeInTheDocument()
+    expect(screen.getByText(/6 \/ 11/)).toBeInTheDocument()
   })
 
   it('renders loading state while grid levels are loading', () => {
