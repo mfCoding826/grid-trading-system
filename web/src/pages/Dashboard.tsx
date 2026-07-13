@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, type ReactNode, lazy, Suspense } from 'react'
 import { Link } from 'react-router-dom'
 import Decimal from 'decimal.js'
 import { useAccount } from '@/hooks/useAccount'
@@ -14,8 +14,9 @@ import RiskBadge from '@/components/RiskBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import type { DailyChecklist, GridLevel } from '@/types'
+
+const EquityCurveChart = lazy(() => import('@/components/EquityCurveChart'))
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10)
@@ -185,15 +186,9 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent className="h-72" data-testid="equity-curve-chart">
             {latestBacktest ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={latestBacktest.equityCurve}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="totalAssets" stroke="#2563eb" strokeWidth={2} dot={false} />
-                </LineChart>
-              </ResponsiveContainer>
+              <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">加载图表...</div>}>
+                <EquityCurveChart data={latestBacktest.equityCurve} />
+              </Suspense>
             ) : (
               <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
                 暂无回测结果，请先运行回测
