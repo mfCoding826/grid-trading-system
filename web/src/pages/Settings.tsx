@@ -1,1 +1,255 @@
-export default function Settings() { return <div>Settings</div> }
+import { useEffect, useRef, useState } from 'react'
+import Decimal from 'decimal.js'
+import { useAccount, updateAccount } from '@/hooks/useAccount'
+import { db, getOrCreateAccount } from '@/db/db'
+import { seedEtfs } from '@/db/seed'
+import { seedGlossaryTerms } from '@/db/seedGlossary'
+import PageHeader from '@/components/PageHeader'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import packageJson from '../../package.json'
+
+const TABLE_NAMES = [
+  'etfs',
+  'accounts',
+  'gridPlans',
+  'gridLevels',
+  'trades',
+  'positions',
+  'priceHistory',
+  'backtestResults',
+  'dailyChecklists',
+  'weeklyReviews',
+  'disciplineLogs',
+  'glossaryTerms',
+] as const
+
+type TableName = (typeof TABLE_NAMES)[number]
+type Backup = Partial<Record<TableName, Record<string, unknown>[]>>
+
+function timestampLabel(): string {
+  return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+}
+
+function isBackup(data: unknown): data is Backup {
+  if (typeof data !== 'object' || data === null) return false
+  const obj = data as Record<string, unknown>
+  return TABLE_NAMES.every((name) => Array.isArray(obj[name]))
+}
+
+export default function Settings() {
+  const { account } = useAccount()
+  const [totalCapital, setTotalCapital] = useState('')
+  const [reservedRatio, setReservedRatio] = useState('')
+  const [idleYieldTarget, setIdleYieldTarget] = useState('')
+  const [saving, setSaving] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (account) {
+      setTotalCapital(new Decimal(account.totalCapital).toFixed(2))
+      setReservedRatio(new Decimal(account.reservedRatio).mul(100).toFixed(0))
+      setIdleYieldTarget(new Decimal(account.idleYieldTarget).mul(100).toFixed(2))
+    }
+  }, [account])
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault()
+    if (!account) return
+
+    const total = parseFloat(totalCapital)
+    const reserved = parseFloat(reservedRatio) / 100
+    const idle = parseFloat(idleYieldTarget) / 100
+
+    if (!Number.isFinite(total) || total < 0) {
+      window.alert('总资金必须是非负数')
+      return
+    }
+    if (!Number.isFinite(reserved) || reserved < 0 || reserved > 1) {
+      window.alert('预留比例必须在 0%–100% 之间')
+      return
+    }
+    if (!Number.isFinite(idle) || idle < 0) {
+      window.alert('闲钱收益目标必须是非负数')
+      return
+    }
+
+    setSaving(true)
+    try {
+      await updateAccount(account.id, {
+        totalCapital: total,
+        reservedRatio: reserved,
+        idleYieldTarget: idle,
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleExport() {
+    const backup: Backup = {}
+    for (const name of TABLE_NAMES) {
+      backup[name] = await db.table(name).toArray()
+    }
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `band-grid-backup-${timestampLabel()}.json`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  }
+
+  async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    let parsed: unknown
+    try {
+      const text = await file.text()
+      parsed = JSON.parse(text)
+    } catch {
+      window.alert('无法解析 JSON 文件')
+      return
+    } finally {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
+    }
+
+    if (!isBackup(parsed)) {
+      window.alert('备份文件格式不正确：顶层必须包含所有数据表数组')
+      return
+    }
+
+    if (!window.confirm('导入将覆盖当前所有数据，确定继续？')) return
+
+    await db.transaction(
+      'rw',
+      TABLE_NAMES.map((name) => db.table(name)),
+      async () => {
+        for (const name of TABLE_NAMES) {
+          await db.table(name).clear()
+          const rows = parsed[name]
+          if (rows && rows.length > 0) {
+            await db.table(name).bulkAdd(rows)
+          }
+        }
+      }
+    )
+
+    if (window.confirm('导入完成。是否重新 seed 默认 ETF 与术语数据？')) {
+      await seedEtfs()
+      await getOrCreateAccount()
+      await seedGlossaryTerms()
+    }
+  }
+
+  async function handleClearAll() {
+    if (!window.confirm('确定要清空所有数据吗？此操作不可恢复。')) return
+    await db.delete()
+    await db.open()
+    await seedEtfs()
+    await getOrCreateAccount()
+    await seedGlossaryTerms()
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="设置" />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>账户设置</CardTitle>
+          <CardDescription>设置总资金、预留比例与闲钱收益目标</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSave} className="space-y-4">
+            <div className="grid gap-2">
+              <Label htmlFor="totalCapital">总资金（元）</Label>
+              <Input
+                id="totalCapital"
+                value={totalCapital}
+                onChange={(e) => setTotalCapital(e.target.value)}
+                placeholder="例如 100000"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="reservedRatio">预留比例（%）</Label>
+              <Input
+                id="reservedRatio"
+                value={reservedRatio}
+                onChange={(e) => setReservedRatio(e.target.value)}
+                placeholder="例如 20"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="idleYieldTarget">闲钱收益目标（%）</Label>
+              <Input
+                id="idleYieldTarget"
+                value={idleYieldTarget}
+                onChange={(e) => setIdleYieldTarget(e.target.value)}
+                placeholder="例如 2"
+              />
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" disabled={saving || !account}>
+                保存账户设置
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>数据管理</CardTitle>
+          <CardDescription>导出、导入或清空本地数据</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Button variant="outline" onClick={handleExport}>
+              导出数据
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              导入数据
+            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json"
+              className="hidden"
+              onChange={handleImport}
+              data-testid="import-file-input"
+            />
+          </div>
+
+          <div className="rounded-md border border-destructive/50 p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="font-medium text-destructive">危险操作</p>
+                <p className="text-sm text-muted-foreground">
+                  清空所有本地数据，恢复默认 ETF、账户与术语。
+                </p>
+              </div>
+              <Button variant="destructive" onClick={handleClearAll}>
+                清空所有数据
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <p className="text-center text-xs text-muted-foreground">
+        版本 {packageJson.version}
+      </p>
+    </div>
+  )
+}
