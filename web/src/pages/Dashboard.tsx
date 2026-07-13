@@ -106,6 +106,7 @@ export default function Dashboard() {
     let maxLevel = 0
     for (const plan of activePlans) {
       const planLevels = byPlan.get(plan.id) ?? []
+      // NOTE: 仪表盘尚未接入实时行情，因此使用 plan.basePrice 作为当前价格代理来评估应急等级。
       const assessment = assessPlanEmergency(plan, planLevels, plan.basePrice, deployableCapital)
       maxLevel = Math.max(maxLevel, assessment.evaluation.level)
     }

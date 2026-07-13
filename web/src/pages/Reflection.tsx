@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import PageHeader from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -87,15 +87,20 @@ export default function Reflection() {
   const [review, setReview] = useState<WeeklyReview>(() => createDefaultReview(weekEnding))
   const [reviewSaved, setReviewSaved] = useState(false)
   const { review: existingReview } = useWeeklyReview(weekEnding)
+  const previousReviewRef = useRef<string | undefined>(undefined)
 
   const [logDate, setLogDate] = useState(todayStr())
   const [log, setLog] = useState<DisciplineLog>(() => createDefaultLog(logDate))
   const [logSaved, setLogSaved] = useState(false)
   const { log: existingLog } = useDisciplineLog(logDate)
+  const previousLogRef = useRef<string | undefined>(undefined)
 
   const { trades } = useTrades()
 
   useEffect(() => {
+    const serialized = existingReview ? JSON.stringify(existingReview) : undefined
+    if (serialized === previousReviewRef.current) return
+    previousReviewRef.current = serialized
     if (existingReview) {
       setReview(existingReview)
     } else {
@@ -104,6 +109,9 @@ export default function Reflection() {
   }, [weekEnding, existingReview])
 
   useEffect(() => {
+    const serialized = existingLog ? JSON.stringify(existingLog) : undefined
+    if (serialized === previousLogRef.current) return
+    previousLogRef.current = serialized
     if (existingLog) {
       setLog(existingLog)
     } else {

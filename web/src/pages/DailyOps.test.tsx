@@ -63,6 +63,35 @@ describe('DailyOps', () => {
     expect(cashInput).toHaveValue(50000)
   })
 
+  it('preserves a saved non-default cash value after interacting with the form', async () => {
+    vi.mocked(useDailyChecklists.getOrCreateDailyChecklist).mockResolvedValue({
+      id: 'draft-1',
+      date: '2026-07-10',
+      preMarket: { cash: 77777 },
+      intraMarket: {},
+      postMarket: {},
+      summary: '',
+      emergencyTriggered: false,
+    })
+
+    render(<DailyOps />)
+    await waitFor(() => expect(screen.getByLabelText(/可用现金/)).toHaveValue(77777))
+
+    const cashInput = screen.getByLabelText(/可用现金/)
+    await userEvent.clear(cashInput)
+    await userEvent.type(cashInput, '77777')
+
+    await userEvent.click(screen.getByRole('button', { name: /保存清单/ }))
+
+    await waitFor(() => {
+      expect(useDailyChecklists.saveDailyChecklist).toHaveBeenCalledWith(
+        expect.objectContaining({
+          preMarket: expect.objectContaining({ cash: 77777 }),
+        })
+      )
+    })
+  })
+
   it('restores computed cash default when the cash override input is cleared', async () => {
     render(<DailyOps />)
     await waitFor(() => expect(screen.getByLabelText(/可用现金/)).toBeInTheDocument())

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import Decimal from 'decimal.js'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useAccount } from '@/hooks/useAccount'
 import { useGridPlans } from '@/hooks/useGridPlans'
@@ -44,7 +45,7 @@ export default function DailyOps() {
     () => calcBasePositionRatio(positionValue, totalAssets),
     [positionValue, totalAssets]
   )
-  const computedCash = useMemo(() => totalAssets - positionValue, [totalAssets, positionValue])
+  const computedCash = useMemo(() => new Decimal(totalAssets).minus(positionValue).toNumber(), [totalAssets, positionValue])
   const remainingRequired = useMemo(
     () => calcRemainingRequired(plans, pendingLevels ?? []),
     [plans, pendingLevels]
@@ -62,7 +63,7 @@ export default function DailyOps() {
     getOrCreateDailyChecklist(date).then((draft) => {
       if (cancelled) return
       setChecklist(draft)
-      setCashOverride('')
+      setCashOverride(draft.preMarket?.cash !== undefined ? String(draft.preMarket.cash) : '')
     })
     return () => {
       cancelled = true

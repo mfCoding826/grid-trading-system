@@ -5,7 +5,7 @@ import { db, getOrCreateAccount } from '@/db/db'
 import { seedEtfs } from '@/db/seed'
 import { seedGlossaryTerms } from '@/db/seedGlossary'
 import PageHeader from '@/components/PageHeader'
-import type { Account } from '@/types'
+import type { Account, Etf, GridPlan, GridLevel, Trade } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -51,6 +51,72 @@ function isValidAccountRow(row: unknown): row is Account {
     typeof obj.totalCapital === 'number' &&
     typeof obj.reservedRatio === 'number' &&
     typeof obj.idleYieldTarget === 'number'
+  )
+}
+
+function isValidEtfRow(row: unknown): row is Etf {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
+  const obj = row as Record<string, unknown>
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.code === 'string' &&
+    typeof obj.name === 'string' &&
+    typeof obj.category === 'string'
+  )
+}
+
+function isValidGridPlanRow(row: unknown): row is GridPlan {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
+  const obj = row as Record<string, unknown>
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.name === 'string' &&
+    typeof obj.etfId === 'string' &&
+    typeof obj.basePrice === 'number' &&
+    typeof obj.gridSpacingPct === 'number' &&
+    typeof obj.gridCount === 'number' &&
+    typeof obj.baseAmountPerGrid === 'number' &&
+    typeof obj.incrementPct === 'number' &&
+    typeof obj.status === 'string' &&
+    typeof obj.createdAt === 'number' &&
+    typeof obj.updatedAt === 'number'
+  )
+}
+
+function isValidGridLevelRow(row: unknown): row is GridLevel {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
+  const obj = row as Record<string, unknown>
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.planId === 'string' &&
+    typeof obj.levelIndex === 'number' &&
+    typeof obj.gridType === 'string' &&
+    typeof obj.buyPrice === 'number' &&
+    typeof obj.sellPrice === 'number' &&
+    typeof obj.baseAmount === 'number' &&
+    typeof obj.actualAmount === 'number' &&
+    typeof obj.coefficient === 'number' &&
+    typeof obj.shares === 'number' &&
+    typeof obj.status === 'string' &&
+    Array.isArray(obj.tradeIds)
+  )
+}
+
+function isValidTradeRow(row: unknown): row is Trade {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
+  const obj = row as Record<string, unknown>
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.planId === 'string' &&
+    typeof obj.gridLevelId === 'string' &&
+    (obj.side === 'buy' || obj.side === 'sell') &&
+    typeof obj.date === 'string' &&
+    typeof obj.price === 'number' &&
+    typeof obj.shares === 'number' &&
+    typeof obj.amount === 'number' &&
+    typeof obj.fee === 'number' &&
+    typeof obj.costBasis === 'number' &&
+    (obj.type === 'manual' || obj.type === 'backtest')
   )
 }
 
@@ -156,6 +222,26 @@ export default function Settings() {
 
     if (parsed.accounts && !parsed.accounts.every(isValidAccountRow)) {
       window.alert('备份文件中 accounts 表数据格式不正确：缺少必要字段')
+      return
+    }
+
+    if (parsed.etfs && !parsed.etfs.every(isValidEtfRow)) {
+      window.alert('备份文件中 etfs 表数据格式不正确：缺少必要字段')
+      return
+    }
+
+    if (parsed.gridPlans && !parsed.gridPlans.every(isValidGridPlanRow)) {
+      window.alert('备份文件中 gridPlans 表数据格式不正确：缺少必要字段')
+      return
+    }
+
+    if (parsed.gridLevels && !parsed.gridLevels.every(isValidGridLevelRow)) {
+      window.alert('备份文件中 gridLevels 表数据格式不正确：缺少必要字段')
+      return
+    }
+
+    if (parsed.trades && !parsed.trades.every(isValidTradeRow)) {
+      window.alert('备份文件中 trades 表数据格式不正确：缺少必要字段')
       return
     }
 
