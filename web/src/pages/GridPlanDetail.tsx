@@ -11,7 +11,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import RiskBadge from '@/components/RiskBadge'
 import { pressureTest, roundTripCost } from '@/lib/gridMath'
-import * as XLSX from 'xlsx'
 
 export default function GridPlanDetail() {
   const { id } = useParams()
@@ -34,7 +33,8 @@ export default function GridPlanDetail() {
       )
     : 0
 
-  function exportExcel() {
+  async function exportExcel() {
+    const XLSX = await import('xlsx')
     const rows = levels.map((l) => ({
       网格序号: l.levelIndex + 1,
       类型: l.gridType,

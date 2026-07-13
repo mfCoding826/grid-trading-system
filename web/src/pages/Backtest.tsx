@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import * as XLSX from 'xlsx'
 import { useGridPlans } from '@/hooks/useGridPlans'
 import { useAccount } from '@/hooks/useAccount'
 import { saveBacktestResult } from '@/hooks/useBacktests'
@@ -27,8 +26,9 @@ export default function Backtest() {
     const file = e.target.files?.[0]
     if (!file) return
     const reader = new FileReader()
-    reader.onload = (ev) => {
+    reader.onload = async (ev) => {
       try {
+        const XLSX = await import('xlsx')
         const data = new Uint8Array(ev.target?.result as ArrayBuffer)
         const workbook = XLSX.read(data, { type: 'array' })
         const sheet = workbook.Sheets[workbook.SheetNames[0]]
