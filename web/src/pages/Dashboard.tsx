@@ -65,11 +65,14 @@ export default function Dashboard() {
     )
   }
 
-  const totalCapital = new Decimal(account?.totalCapital ?? 0)
+  const totalCapital = useMemo(() => new Decimal(account?.totalCapital ?? 0), [account?.totalCapital])
   const reservedRatio = account?.reservedRatio ?? 0
-  const reservedCapital = totalCapital.mul(reservedRatio)
+  const reservedCapital = useMemo(() => totalCapital.mul(reservedRatio), [totalCapital, reservedRatio])
   const positionValue = useMemo(() => new Decimal(calcPositionValue(positions)), [positions])
-  const deployableCash = totalCapital.minus(reservedCapital).minus(positionValue)
+  const deployableCash = useMemo(
+    () => totalCapital.minus(reservedCapital).minus(positionValue),
+    [totalCapital, reservedCapital, positionValue]
+  )
   const baseRatio = useMemo(
     () => calcBasePositionRatio(positionValue.toNumber(), totalCapital.toNumber()),
     [positionValue, totalCapital]

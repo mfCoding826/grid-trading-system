@@ -151,6 +151,49 @@ describe('Settings', () => {
     expect(old).toBeDefined()
   })
 
+  it('rejects a backup with malformed rows in a non-account table and preserves existing data', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {})
+
+    await db.accounts.add({ id: 'old-account', totalCapital: 1, reservedRatio: 0, idleYieldTarget: 0 })
+
+    const backup = {
+      accounts: [{ id: 'imported-account', totalCapital: 99_999, reservedRatio: 0.3, idleYieldTarget: 0.03 }],
+      positions: [{ id: 'bad-position', planId: 'p1', gridLevelId: 'l1', shares: 100, status: 'open', retainedShares: 0 }],
+    }
+    const file = new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
+
+    render(<Settings />)
+    await userEvent.upload(screen.getByTestId('import-file-input'), file)
+
+    await waitFor(() => {
+      expect(alertSpy).toHaveBeenCalledWith('备份文件中 positions 表数据格式不正确：缺少必要字段')
+    })
+
+    const old = await db.accounts.get('old-account')
+    expect(old).toBeDefined()
+    const imported = await db.accounts.get('imported-account')
+    expect(imported).toBeUndefined()
+  })
+
+  it('alerts when the import transaction fails', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    vi.spyOn(db, 'transaction').mockRejectedValue(new Error('bulkAdd failed'))
+
+    const backup = {
+      accounts: [{ id: 'imported-account', totalCapital: 99_999, reservedRatio: 0.3, idleYieldTarget: 0.03 }],
+    }
+    const file = new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
+
+    render(<Settings />)
+    await userEvent.upload(screen.getByTestId('import-file-input'), file)
+
+    await waitFor(() => {
+      expect(alertSpy).toHaveBeenCalledWith('导入失败：bulkAdd failed')
+    })
+  })
+
   it('clears all data when clear button is clicked and confirmed', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
 

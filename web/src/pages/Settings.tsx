@@ -5,7 +5,19 @@ import { db, getOrCreateAccount } from '@/db/db'
 import { seedEtfs } from '@/db/seed'
 import { seedGlossaryTerms } from '@/db/seedGlossary'
 import PageHeader from '@/components/PageHeader'
-import type { Account, Etf, GridPlan, GridLevel, Trade } from '@/types'
+import type {
+  Account,
+  Etf,
+  GridPlan,
+  GridLevel,
+  Trade,
+  Position,
+  BacktestResult,
+  DailyChecklist,
+  WeeklyReview,
+  DisciplineLog,
+  GlossaryTerm,
+} from '@/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -68,19 +80,48 @@ function isValidEtfRow(row: unknown): row is Etf {
 function isValidGridPlanRow(row: unknown): row is GridPlan {
   if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
   const obj = row as Record<string, unknown>
-  return (
-    typeof obj.id === 'string' &&
-    typeof obj.name === 'string' &&
-    typeof obj.etfId === 'string' &&
-    typeof obj.basePrice === 'number' &&
-    typeof obj.gridSpacingPct === 'number' &&
-    typeof obj.gridCount === 'number' &&
-    typeof obj.baseAmountPerGrid === 'number' &&
-    typeof obj.incrementPct === 'number' &&
-    typeof obj.status === 'string' &&
-    typeof obj.createdAt === 'number' &&
-    typeof obj.updatedAt === 'number'
-  )
+  const validVersions = ['1.0', '2.1', '2.2', '2.3', 'combined']
+  const validProfitRetentionModes = ['none', 'single', 'double', 'triple']
+  const validStatuses = ['active', 'paused', 'stopped']
+  if (
+    typeof obj.id !== 'string' ||
+    typeof obj.name !== 'string' ||
+    typeof obj.etfId !== 'string' ||
+    typeof obj.basePrice !== 'number' ||
+    typeof obj.gridSpacingPct !== 'number' ||
+    typeof obj.gridCount !== 'number' ||
+    typeof obj.baseAmountPerGrid !== 'number' ||
+    typeof obj.incrementPct !== 'number' ||
+    typeof obj.createdAt !== 'number' ||
+    typeof obj.updatedAt !== 'number'
+  ) {
+    return false
+  }
+  if (!validVersions.includes(obj.version as string)) return false
+  if (!validProfitRetentionModes.includes(obj.profitRetentionMode as string)) return false
+  if (typeof obj.dynamicSpacingEnabled !== 'boolean') return false
+  if (typeof obj.trendFilterEnabled !== 'boolean') return false
+  if (!validStatuses.includes(obj.status as string)) return false
+  const rules = obj.stopLossRules
+  if (typeof rules !== 'object' || rules === null || Array.isArray(rules)) return false
+  const r = rules as Record<string, unknown>
+  for (const level of ['level1', 'level2', 'level3']) {
+    const levelRule = r[level]
+    if (typeof levelRule !== 'object' || levelRule === null || Array.isArray(levelRule)) return false
+    const lr = levelRule as Record<string, unknown>
+    if (typeof lr.drawdownPct !== 'number' || typeof lr.action !== 'string') return false
+    if (level !== 'level1' && typeof lr.deployedPct !== 'number') return false
+  }
+  const multiGrid = obj.multiGridConfig
+  if (typeof multiGrid !== 'object' || multiGrid === null || Array.isArray(multiGrid)) return false
+  const mg = multiGrid as Record<string, unknown>
+  for (const size of ['small', 'mid', 'large']) {
+    const cfg = mg[size]
+    if (typeof cfg !== 'object' || cfg === null || Array.isArray(cfg)) return false
+    const c = cfg as Record<string, unknown>
+    if (typeof c.spacingPct !== 'number' || typeof c.capitalPct !== 'number') return false
+  }
+  return true
 }
 
 function isValidGridLevelRow(row: unknown): row is GridLevel {
@@ -118,6 +159,142 @@ function isValidTradeRow(row: unknown): row is Trade {
     typeof obj.costBasis === 'number' &&
     (obj.type === 'manual' || obj.type === 'backtest')
   )
+}
+
+function isValidPositionRow(row: unknown): row is Position {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
+  const obj = row as Record<string, unknown>
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.planId === 'string' &&
+    typeof obj.gridLevelId === 'string' &&
+    typeof obj.shares === 'number' &&
+    typeof obj.avgCost === 'number' &&
+    (obj.status === 'open' || obj.status === 'closed') &&
+    typeof obj.retainedShares === 'number'
+  )
+}
+
+function isValidPriceHistoryRow(row: unknown): row is { id: string; etfId: string; date: string; open: number; high: number; low: number; close: number } {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
+  const obj = row as Record<string, unknown>
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.etfId === 'string' &&
+    typeof obj.date === 'string' &&
+    typeof obj.open === 'number' &&
+    typeof obj.high === 'number' &&
+    typeof obj.low === 'number' &&
+    typeof obj.close === 'number'
+  )
+}
+
+function isValidBacktestResultRow(row: unknown): row is BacktestResult {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
+  const obj = row as Record<string, unknown>
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.planId === 'string' &&
+    typeof obj.startDate === 'string' &&
+    typeof obj.endDate === 'string' &&
+    isValidGridPlanRow(obj.configSnapshot) &&
+    typeof obj.metrics === 'object' &&
+    obj.metrics !== null &&
+    !Array.isArray(obj.metrics) &&
+    Array.isArray(obj.equityCurve) &&
+    Array.isArray(obj.trades) &&
+    obj.trades.every((t) => isValidTradeRow(t)) &&
+    typeof obj.createdAt === 'number'
+  )
+}
+
+function isValidDailyChecklistRow(row: unknown): row is DailyChecklist {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
+  const obj = row as Record<string, unknown>
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.date === 'string' &&
+    typeof obj.preMarket === 'object' &&
+    obj.preMarket !== null &&
+    !Array.isArray(obj.preMarket) &&
+    typeof obj.intraMarket === 'object' &&
+    obj.intraMarket !== null &&
+    !Array.isArray(obj.intraMarket) &&
+    typeof obj.postMarket === 'object' &&
+    obj.postMarket !== null &&
+    !Array.isArray(obj.postMarket) &&
+    typeof obj.summary === 'string' &&
+    typeof obj.emergencyTriggered === 'boolean'
+  )
+}
+
+function isValidWeeklyReviewRow(row: unknown): row is WeeklyReview {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
+  const obj = row as Record<string, unknown>
+  const validTrendModes = ['oscillation', 'uptrend', 'downtrend']
+  const validEvaluations = ['normal', 'attention', 'pause']
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.weekEnding === 'string' &&
+    typeof obj.hv20 === 'number' &&
+    typeof obj.ma20 === 'number' &&
+    typeof obj.ma60 === 'number' &&
+    validTrendModes.includes(obj.trendMode as string) &&
+    typeof obj.buyCount === 'number' &&
+    typeof obj.sellCount === 'number' &&
+    typeof obj.netProfit === 'number' &&
+    validEvaluations.includes(obj.evaluation as string)
+  )
+}
+
+function isValidDisciplineLogRow(row: unknown): row is DisciplineLog {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
+  const obj = row as Record<string, unknown>
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.date === 'string' &&
+    typeof obj.executedPlan === 'boolean' &&
+    Array.isArray(obj.impulses) &&
+    obj.impulses.every((impulse: unknown) => {
+      if (typeof impulse !== 'object' || impulse === null || Array.isArray(impulse)) return false
+      const i = impulse as Record<string, unknown>
+      return typeof i.label === 'string' && typeof i.had === 'boolean' && typeof i.executed === 'boolean'
+    }) &&
+    typeof obj.reflection === 'string' &&
+    typeof obj.manualInterventionCount === 'number' &&
+    typeof obj.accuracyRate === 'number'
+  )
+}
+
+function isValidGlossaryTermRow(row: unknown): row is GlossaryTerm {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
+  const obj = row as Record<string, unknown>
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.term === 'string' &&
+    typeof obj.category === 'string' &&
+    typeof obj.definition === 'string' &&
+    typeof obj.example === 'string' &&
+    Array.isArray(obj.relatedTerms) &&
+    obj.relatedTerms.every((r) => typeof r === 'string')
+  )
+}
+
+const TABLE_VALIDATORS: {
+  [K in TableName]: (row: unknown) => boolean
+} = {
+  etfs: isValidEtfRow,
+  accounts: isValidAccountRow,
+  gridPlans: isValidGridPlanRow,
+  gridLevels: isValidGridLevelRow,
+  trades: isValidTradeRow,
+  positions: isValidPositionRow,
+  priceHistory: isValidPriceHistoryRow,
+  backtestResults: isValidBacktestResultRow,
+  dailyChecklists: isValidDailyChecklistRow,
+  weeklyReviews: isValidWeeklyReviewRow,
+  disciplineLogs: isValidDisciplineLogRow,
+  glossaryTerms: isValidGlossaryTermRow,
 }
 
 export default function Settings() {
@@ -220,46 +397,30 @@ export default function Settings() {
 
     if (!window.confirm('导入将覆盖当前所有数据，确定继续？')) return
 
-    if (parsed.accounts && !parsed.accounts.every(isValidAccountRow)) {
-      window.alert('备份文件中 accounts 表数据格式不正确：缺少必要字段')
-      return
-    }
-
-    if (parsed.etfs && !parsed.etfs.every(isValidEtfRow)) {
-      window.alert('备份文件中 etfs 表数据格式不正确：缺少必要字段')
-      return
-    }
-
-    if (parsed.gridPlans && !parsed.gridPlans.every(isValidGridPlanRow)) {
-      window.alert('备份文件中 gridPlans 表数据格式不正确：缺少必要字段')
-      return
-    }
-
-    if (parsed.gridLevels && !parsed.gridLevels.every(isValidGridLevelRow)) {
-      window.alert('备份文件中 gridLevels 表数据格式不正确：缺少必要字段')
-      return
-    }
-
-    if (parsed.trades && !parsed.trades.every(isValidTradeRow)) {
-      window.alert('备份文件中 trades 表数据格式不正确：缺少必要字段')
-      return
+    for (const name of TABLE_NAMES) {
+      const rows = parsed[name]
+      if (!rows || rows.length === 0) continue
+      const validator = TABLE_VALIDATORS[name]
+      if (!rows.every(validator)) {
+        window.alert(`备份文件中 ${name} 表数据格式不正确：缺少必要字段`)
+        return
+      }
     }
 
     const tables = TABLE_NAMES.map((name) => db.table(name))
-    await db.transaction('rw', tables, async () => {
-      for (const name of TABLE_NAMES) {
-        await db.table(name).clear()
-        const rows = parsed[name]
-        if (rows && rows.length > 0) {
-          try {
+    try {
+      await db.transaction('rw', tables, async () => {
+        for (const name of TABLE_NAMES) {
+          await db.table(name).clear()
+          const rows = parsed[name]
+          if (rows && rows.length > 0) {
             await db.table(name).bulkAdd(rows)
-          } catch (err) {
-            window.alert(`导入 ${name} 失败：${err instanceof Error ? err.message : String(err)}`)
-            throw err
           }
         }
-      }
-    })
+      })
+    } catch (err) {
+      window.alert('导入失败：' + (err instanceof Error ? err.message : String(err)))
+    }
   }
 
   async function handleClearAll() {

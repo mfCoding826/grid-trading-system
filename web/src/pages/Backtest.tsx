@@ -28,24 +28,31 @@ export default function Backtest() {
     if (!file) return
     const reader = new FileReader()
     reader.onload = (ev) => {
-      const data = new Uint8Array(ev.target?.result as ArrayBuffer)
-      const workbook = XLSX.read(data, { type: 'array' })
-      const sheet = workbook.Sheets[workbook.SheetNames[0]]
-      const json = XLSX.utils.sheet_to_json(sheet, { header: 1 }) as any[][]
-      const parsed: PriceBar[] = []
-      for (let i = 1; i < json.length; i++) {
-        const row = json[i]
-        if (!row[0]) continue
-        parsed.push({
-          date: String(row[0]),
-          open: Number(row[1]),
-          high: Number(row[2]),
-          low: Number(row[3]),
-          close: Number(row[4]),
-          volume: row[5] ? Number(row[5]) : undefined,
-        })
+      try {
+        const data = new Uint8Array(ev.target?.result as ArrayBuffer)
+        const workbook = XLSX.read(data, { type: 'array' })
+        const sheet = workbook.Sheets[workbook.SheetNames[0]]
+        const json = XLSX.utils.sheet_to_json(sheet, { header: 1 }) as any[][]
+        const parsed: PriceBar[] = []
+        for (let i = 1; i < json.length; i++) {
+          const row = json[i]
+          if (!row[0]) continue
+          parsed.push({
+            date: String(row[0]),
+            open: Number(row[1]),
+            high: Number(row[2]),
+            low: Number(row[3]),
+            close: Number(row[4]),
+            volume: row[5] ? Number(row[5]) : undefined,
+          })
+        }
+        setPrices(parsed)
+      } catch (err) {
+        window.alert('文件解析失败：' + (err instanceof Error ? err.message : String(err)))
       }
-      setPrices(parsed)
+    }
+    reader.onerror = () => {
+      window.alert('无法读取文件，请重试或换一个文件')
     }
     reader.readAsArrayBuffer(file)
   }
