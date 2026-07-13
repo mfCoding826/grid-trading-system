@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import Decimal from 'decimal.js'
 import { useGridPlan, useGridLevels, updateGridPlan } from '@/hooks/useGridPlans'
 import { useEtfs } from '@/hooks/useEtfs'
+import { useTrades, deleteTrade } from '@/hooks/useTrades'
 import PageHeader from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,6 +18,7 @@ export default function GridPlanDetail() {
   const { plan } = useGridPlan(id!)
   const { levels } = useGridLevels(id!)
   const { etfs } = useEtfs()
+  const { trades } = useTrades(id!)
   const [testPrice, setTestPrice] = useState('')
 
   if (!plan) return <div>加载中...</div>
@@ -135,6 +137,44 @@ export default function GridPlanDetail() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader><CardTitle>交易记录</CardTitle></CardHeader>
+        <CardContent className="overflow-x-auto">
+          {trades.length === 0 ? (
+            <p className="text-sm text-muted-foreground">暂无交易记录。</p>
+          ) : (
+            <Table aria-label="交易记录">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>日期</TableHead>
+                  <TableHead>方向</TableHead>
+                  <TableHead>价格</TableHead>
+                  <TableHead>份额</TableHead>
+                  <TableHead>金额</TableHead>
+                  <TableHead>手续费</TableHead>
+                  <TableHead className="text-right">操作</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...trades].reverse().map((t) => (
+                  <TableRow key={t.id}>
+                    <TableCell>{t.date}</TableCell>
+                    <TableCell>{t.side === 'buy' ? '买入' : '卖出'}</TableCell>
+                    <TableCell>{t.price.toFixed(3)}</TableCell>
+                    <TableCell>{t.shares}</TableCell>
+                    <TableCell>{t.amount.toFixed(2)}</TableCell>
+                    <TableCell>{t.fee.toFixed(2)}</TableCell>
+                    <TableCell className="text-right">
+                      <Button variant="destructive" size="sm" onClick={() => deleteTrade(t.id)}>撤销</Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
