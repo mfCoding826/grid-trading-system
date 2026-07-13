@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useGridPlans, useGridLevels } from '@/hooks/useGridPlans'
+import { useMemo, useState } from 'react'
+import { useGridPlans, useGridLevels, useAllGridLevels } from '@/hooks/useGridPlans'
 import { useTrades, recordTrade } from '@/hooks/useTrades'
 import { useAccount } from '@/hooks/useAccount'
 import PageHeader from '@/components/PageHeader'
@@ -14,7 +14,10 @@ import Decimal from 'decimal.js'
 export default function Positions() {
   const [planId, setPlanId] = useState('')
   const { plans } = useGridPlans()
-  const { trades, positions } = useTrades(planId)
+  const { trades: allTrades, positions: allPositions } = useTrades()
+  const { levels: selectedPlanLevels } = useGridLevels(planId)
+  const { levels: allLevels } = useAllGridLevels()
+
   const [levelId, setLevelId] = useState('')
   const [form, setForm] = useState({
     side: 'buy' as 'buy' | 'sell',
@@ -25,14 +28,33 @@ export default function Positions() {
   })
 
   const selectedPlan = plans.find((p) => p.id === planId)
-  const { levels } = useGridLevels(planId)
-  const selectedLevel = levels.find((l) => l.id === levelId)
+  const entryLevels = useMemo(() => selectedPlanLevels ?? [], [selectedPlanLevels])
+  const selectedLevel = entryLevels.find((l) => l.id === levelId)
 
-  const totalPositionValue = positions.reduce((sum, p) => sum.plus(new Decimal(p.shares).mul(p.avgCost)), new Decimal(0)).toNumber()
+  const displayLevels = useMemo(() => allLevels ?? [], [allLevels])
+  const levelById = useMemo(() => new Map(displayLevels.map((l) => [l.id, l])), [displayLevels])
+
+  const trades = useMemo(
+    () => (planId ? allTrades.filter((t) => t.planId === planId) : allTrades),
+    [allTrades, planId]
+  )
+  const positions = useMemo(
+    () => (planId ? allPositions.filter((p) => p.planId === planId) : allPositions).filter((p) => p.shares > 0),
+    [allPositions, planId]
+  )
+
+  const totalPositionValue = useMemo(
+    () => positions.reduce((sum, p) => sum.plus(new Decimal(p.shares).mul(p.avgCost)), new Decimal(0)).toNumber(),
+    [positions]
+  )
   const { account } = useAccount()
-  const baseRatio = (account?.totalCapital ?? 0) > 0
-    ? new Decimal(totalPositionValue).div(account?.totalCapital ?? 0).toNumber()
-    : 0
+  const baseRatio = useMemo(
+    () =>
+      (account?.totalCapital ?? 0) > 0
+        ? new Decimal(totalPositionValue).div(account?.totalCapital ?? 0).toNumber()
+        : 0,
+    [totalPositionValue, account?.totalCapital]
+  )
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -82,7 +104,7 @@ export default function Positions() {
                 <Select value={levelId} onValueChange={setLevelId}>
                   <SelectTrigger><SelectValue placeholder="选择层级" /></SelectTrigger>
                   <SelectContent>
-                    {levels.map((l) => (
+                    {entryLevels.map((l) => (
                       <SelectItem key={l.id} value={l.id}>第{l.levelIndex + 1}格 · 买{l.buyPrice.toFixed(3)} / 卖{l.sellPrice.toFixed(3)}</SelectItem>
                     ))}
                   </SelectContent>
@@ -116,9 +138,20 @@ export default function Positions() {
         </Card>
 
         <Card className="md:col-span-2">
-          <CardHeader><CardTitle>持仓概览（底仓占比 {new Decimal(baseRatio).mul(100).toFixed(1)}%）</CardTitle></CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle>持仓概览（底仓占比 {new Decimal(baseRatio).mul(100).toFixed(1)}%）</CardTitle>
+            <Select value={planId} onValueChange={(v) => { setPlanId(v); setLevelId('') }}>
+              <SelectTrigger className="w-40"><SelectValue placeholder="全部计划" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">全部计划</SelectItem>
+                {plans.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardHeader>
           <CardContent>
-            <Table>
+            <Table aria-label="持仓概览">
               <TableHeader>
                 <TableRow>
                   <TableHead>计划</TableHead>
@@ -129,16 +162,21 @@ export default function Positions() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {positions.filter((p) => p.shares > 0).map((p) => {
+                {positions.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center text-muted-foreground">暂无持仓</TableCell>
+                  </TableRow>
+                )}
+                {positions.map((p) => {
                   const plan = plans.find((x) => x.id === p.planId)
-                  const level = levels.find((x) => x.id === p.gridLevelId) // scoped to selected plan; falls back to gridLevelId slice when no plan selected
+                  const level = levelById.get(p.gridLevelId)
                   return (
                     <TableRow key={p.id}>
-                      <TableCell>{plan?.name}</TableCell>
-                      <TableCell>{level ? `第${level.levelIndex + 1}格` : p.gridLevelId.slice(0, 6)}</TableCell>
+                      <TableCell>{plan?.name ?? p.planId}</TableCell>
+                      <TableCell>{level ? `第${level.levelIndex + 1}格 · ${level.gridType}` : p.gridLevelId.slice(0, 6)}</TableCell>
                       <TableCell>{p.shares}</TableCell>
                       <TableCell>{p.avgCost.toFixed(3)}</TableCell>
-                      <TableCell>{p.status}</TableCell>
+                      <TableCell>{p.status === 'open' ? '持仓中' : '已平仓'}</TableCell>
                     </TableRow>
                   )
                 })}
@@ -151,7 +189,7 @@ export default function Positions() {
       <Card>
         <CardHeader><CardTitle>交易流水</CardTitle></CardHeader>
         <CardContent className="overflow-x-auto">
-          <Table>
+          <Table aria-label="交易流水">
             <TableHeader>
               <TableRow>
                 <TableHead>日期</TableHead>
