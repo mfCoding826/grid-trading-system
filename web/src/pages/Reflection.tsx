@@ -101,7 +101,7 @@ export default function Reflection() {
     } else {
       setReview(createDefaultReview(weekEnding))
     }
-  }, [weekEnding, existingReview?.id])
+  }, [weekEnding, existingReview])
 
   useEffect(() => {
     if (existingLog) {
@@ -109,7 +109,7 @@ export default function Reflection() {
     } else {
       setLog(createDefaultLog(logDate))
     }
-  }, [logDate, existingLog?.id])
+  }, [logDate, existingLog])
 
   useEffect(() => {
     if (reviewSaved) {

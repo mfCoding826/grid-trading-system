@@ -131,6 +131,26 @@ describe('Settings', () => {
     })
   })
 
+  it('rejects a backup with malformed accounts rows and preserves existing data', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {})
+
+    await db.accounts.add({ id: 'old-account', totalCapital: 1, reservedRatio: 0, idleYieldTarget: 0 })
+
+    const backup = { accounts: [{ id: 'bad-account', totalCapital: 100_000 }] }
+    const file = new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
+
+    render(<Settings />)
+    await userEvent.upload(screen.getByTestId('import-file-input'), file)
+
+    await waitFor(() => {
+      expect(alertSpy).toHaveBeenCalledWith('备份文件中 accounts 表数据格式不正确：缺少必要字段')
+    })
+
+    const old = await db.accounts.get('old-account')
+    expect(old).toBeDefined()
+  })
+
   it('clears all data when clear button is clicked and confirmed', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
 

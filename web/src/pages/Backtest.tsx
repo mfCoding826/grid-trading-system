@@ -54,7 +54,7 @@ export default function Backtest() {
     if (!plan || prices.length === 0) return
     const res = runBacktest(plan, prices, {
       totalCapital: account?.totalCapital ?? 100_000,
-      reservedRatio: 0.2,
+      reservedRatio: account?.reservedRatio ?? 0.2,
       commissionRate: 0.00005,
       spreadPct: 0.001,
       slippagePct: 0.0005,

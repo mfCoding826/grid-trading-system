@@ -53,4 +53,36 @@ describe('DailyOps', () => {
       expect(useDailyChecklists.saveDailyChecklist).toHaveBeenCalledTimes(1)
     })
   })
+
+  it('uses the cash override value when entered', async () => {
+    render(<DailyOps />)
+    await waitFor(() => expect(screen.getByLabelText(/可用现金/)).toBeInTheDocument())
+
+    const cashInput = screen.getByLabelText(/可用现金/)
+    await userEvent.type(cashInput, '50000')
+    expect(cashInput).toHaveValue(50000)
+  })
+
+  it('restores computed cash default when the cash override input is cleared', async () => {
+    render(<DailyOps />)
+    await waitFor(() => expect(screen.getByLabelText(/可用现金/)).toBeInTheDocument())
+
+    const cashInput = screen.getByLabelText(/可用现金/)
+    expect(cashInput).toHaveAttribute('placeholder', '100000')
+
+    await userEvent.type(cashInput, '50000')
+    await userEvent.clear(cashInput)
+    expect(cashInput).toHaveValue(null)
+    expect(cashInput).toHaveAttribute('placeholder', '100000')
+
+    await userEvent.click(screen.getByRole('button', { name: /保存清单/ }))
+
+    await waitFor(() => {
+      expect(useDailyChecklists.saveDailyChecklist).toHaveBeenCalledWith(
+        expect.objectContaining({
+          preMarket: expect.objectContaining({ cash: 100000 }),
+        })
+      )
+    })
+  })
 })

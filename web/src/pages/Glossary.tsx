@@ -92,10 +92,12 @@ export default function Glossary() {
     e.preventDefault()
     const payload: TermForm = {
       ...form,
-      relatedTerms: form.relatedTerms
-        .flatMap((r) => (typeof r === 'string' ? r.split(',') : []))
-        .map((r) => r.trim())
-        .filter(Boolean),
+      relatedTerms: Array.isArray(form.relatedTerms)
+        ? form.relatedTerms.map((r) => (typeof r === 'string' ? r.trim() : '')).filter(Boolean)
+        : String(form.relatedTerms)
+            .split(',')
+            .map((r) => r.trim())
+            .filter(Boolean),
     }
     if (editingId) {
       await updateGlossaryTerm(editingId, payload)

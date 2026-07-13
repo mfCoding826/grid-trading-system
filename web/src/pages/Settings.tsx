@@ -5,6 +5,7 @@ import { db, getOrCreateAccount } from '@/db/db'
 import { seedEtfs } from '@/db/seed'
 import { seedGlossaryTerms } from '@/db/seedGlossary'
 import PageHeader from '@/components/PageHeader'
+import type { Account } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -29,10 +30,6 @@ const TABLE_NAMES = [
 type TableName = (typeof TABLE_NAMES)[number]
 type Backup = Partial<Record<TableName, Record<string, unknown>[]>>
 
-function timestampLabel(): string {
-  return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-}
-
 function isBackup(data: unknown): data is Backup {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return false
   const obj = data as Record<string, unknown>
@@ -40,6 +37,21 @@ function isBackup(data: unknown): data is Backup {
     const value = obj[name]
     return value === undefined || Array.isArray(value)
   })
+}
+
+function timestampLabel(): string {
+  return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+}
+
+function isValidAccountRow(row: unknown): row is Account {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false
+  const obj = row as Record<string, unknown>
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.totalCapital === 'number' &&
+    typeof obj.reservedRatio === 'number' &&
+    typeof obj.idleYieldTarget === 'number'
+  )
 }
 
 export default function Settings() {
@@ -142,19 +154,26 @@ export default function Settings() {
 
     if (!window.confirm('导入将覆盖当前所有数据，确定继续？')) return
 
-    await db.transaction(
-      'rw',
-      TABLE_NAMES.map((name) => db.table(name)),
-      async () => {
-        for (const name of TABLE_NAMES) {
-          await db.table(name).clear()
-          const rows = parsed[name]
-          if (rows && rows.length > 0) {
+    if (parsed.accounts && !parsed.accounts.every(isValidAccountRow)) {
+      window.alert('备份文件中 accounts 表数据格式不正确：缺少必要字段')
+      return
+    }
+
+    const tables = TABLE_NAMES.map((name) => db.table(name))
+    await db.transaction('rw', tables, async () => {
+      for (const name of TABLE_NAMES) {
+        await db.table(name).clear()
+        const rows = parsed[name]
+        if (rows && rows.length > 0) {
+          try {
             await db.table(name).bulkAdd(rows)
+          } catch (err) {
+            window.alert(`导入 ${name} 失败：${err instanceof Error ? err.message : String(err)}`)
+            throw err
           }
         }
       }
-    )
+    })
   }
 
   async function handleClearAll() {

@@ -118,7 +118,7 @@ export default function Dashboard() {
   )
 
   const recentTrades = useMemo(
-    () => [...trades].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5),
+    () => [...trades].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 5),
     [trades]
   )
 

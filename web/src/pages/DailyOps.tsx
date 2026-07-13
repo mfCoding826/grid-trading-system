@@ -21,7 +21,7 @@ function todayStr() {
 export default function DailyOps() {
   const [date, setDate] = useState(todayStr())
   const [checklist, setChecklist] = useState<DailyChecklist | undefined>(undefined)
-  const [cashOverride, setCashOverride] = useState<number | undefined>(undefined)
+  const [cashOverride, setCashOverride] = useState<string>('')
   const [saved, setSaved] = useState(false)
 
   const { account } = useAccount()
@@ -50,7 +50,7 @@ export default function DailyOps() {
     [plans, pendingLevels]
   )
 
-  const cash = cashOverride ?? checklist?.preMarket?.cash ?? computedCash
+  const cash = cashOverride === '' ? computedCash : Number(cashOverride)
 
   const cashCoverage = useMemo(
     () => calcCashCoverage(cash, remainingRequired),
@@ -62,7 +62,7 @@ export default function DailyOps() {
     getOrCreateDailyChecklist(date).then((draft) => {
       if (cancelled) return
       setChecklist(draft)
-      setCashOverride(undefined)
+      setCashOverride('')
     })
     return () => {
       cancelled = true
@@ -308,8 +308,9 @@ export default function DailyOps() {
                 id="cash"
                 type="number"
                 step="0.01"
-                value={cash}
-                onChange={(e) => setCashOverride(Number(e.target.value))}
+                placeholder={String(computedCash)}
+                value={cashOverride}
+                onChange={(e) => setCashOverride(e.target.value)}
               />
             </div>
             <div className="flex flex-col justify-center gap-1">

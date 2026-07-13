@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import Decimal from 'decimal.js'
 import { useAccount } from '@/hooks/useAccount'
 import { useGridPlans, useGridLevels, updateGridPlan } from '@/hooks/useGridPlans'
 import { useEtfs } from '@/hooks/useEtfs'
@@ -75,8 +76,9 @@ export default function Emergency() {
   )
   const activePlans = useMemo(() => plans.filter((p) => p.status === 'active'), [plans])
 
-  const deployableCapital =
-    (account?.totalCapital ?? 0) * (1 - (account?.reservedRatio ?? 0))
+  const deployableCapital = new Decimal(account?.totalCapital ?? 0)
+    .mul(new Decimal(1).minus(account?.reservedRatio ?? 0))
+    .toNumber()
 
   async function handlePauseAll() {
     if (activePlans.length === 0) return
