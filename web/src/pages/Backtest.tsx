@@ -3,6 +3,7 @@ import { useGridPlans } from '@/hooks/useGridPlans'
 import { useAccount } from '@/hooks/useAccount'
 import { saveBacktestResult } from '@/hooks/useBacktests'
 import { runBacktest } from '@/lib/backtest'
+import { db } from '@/db/db'
 import PageHeader from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,6 +22,29 @@ export default function Backtest() {
   const [result, setResult] = useState<ReturnType<typeof runBacktest> | null>(null)
 
   const plan = plans.find((p) => p.id === planId)
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+
+  function setDefaultRange(bars: PriceBar[]) {
+    if (bars.length === 0) {
+      setStartDate('')
+      setEndDate('')
+      return
+    }
+    const end = bars[bars.length - 1].date
+    const start = bars.length >= 504 ? bars[bars.length - 504].date : bars[0].date
+    setStartDate(start)
+    setEndDate(end)
+  }
+
+  async function persistPrices(etfId: string, bars: PriceBar[]) {
+    await db.transaction('rw', db.priceHistory, async () => {
+      await db.priceHistory.where('etfId').equals(etfId).delete()
+      await db.priceHistory.bulkAdd(
+        bars.map((bar) => ({ ...bar, id: crypto.randomUUID(), etfId }))
+      )
+    })
+  }
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -46,7 +70,9 @@ export default function Backtest() {
             volume: row[5] ? Number(row[5]) : undefined,
           })
         }
+        parsed.sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0))
         setPrices(parsed)
+        setDefaultRange(parsed)
       } catch (err) {
         window.alert('文件解析失败：' + (err instanceof Error ? err.message : String(err)))
       }
@@ -59,10 +85,20 @@ export default function Backtest() {
 
   async function handleRun() {
     if (!plan || prices.length === 0) return
-    const res = runBacktest(plan, prices, {
+    if (startDate > endDate) {
+      window.alert('开始日期不能晚于结束日期')
+      return
+    }
+    const backtestPrices = prices.filter((bar) => bar.date >= startDate && bar.date <= endDate)
+    if (backtestPrices.length < 70) {
+      window.alert('回测区间至少需要 70 根 K 线')
+      return
+    }
+    await persistPrices(plan.etfId, prices)
+    const res = runBacktest(plan, backtestPrices, {
       totalCapital: account?.totalCapital ?? 100_000,
       reservedRatio: account?.reservedRatio ?? 0.2,
-      commissionRate: 0.00005,
+      commissionRate: account?.commissionRate ?? 0.00005,
       spreadPct: 0.001,
       slippagePct: 0.0005,
     })
@@ -94,9 +130,34 @@ export default function Backtest() {
             <Label>上传历史行情（CSV/Excel，列：日期/开盘/最高/最低/收盘/成交量）</Label>
             <Input type="file" accept=".csv,.xlsx,.xls" onChange={handleFile} />
           </div>
-          <div className="md:col-span-2">
-            <Button onClick={handleRun} disabled={!plan || prices.length === 0}>运行回测</Button>
-            {prices.length > 0 && <span className="ml-4 text-sm text-muted-foreground">已加载 {prices.length} 条行情</span>}
+          <div>
+            <Label>开始日期</Label>
+            <Input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              disabled={prices.length === 0}
+            />
+          </div>
+          <div>
+            <Label>结束日期</Label>
+            <Input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              disabled={prices.length === 0}
+            />
+          </div>
+          <div className="md:col-span-2 space-y-2">
+            <Button onClick={handleRun} disabled={!plan || prices.length === 0 || startDate > endDate}>运行回测</Button>
+            {prices.length > 0 && (
+              <span className="ml-4 text-sm text-muted-foreground">
+                已加载 {prices.length} 条行情，回测区间 {prices.filter((bar) => bar.date >= startDate && bar.date <= endDate).length} 条
+              </span>
+            )}
+            {plan && prices.length > 0 && (
+              <p className="text-xs text-muted-foreground">运行后会将该 ETF 的 K 线保存到 priceHistory，供 ETF 筛选使用。</p>
+            )}
           </div>
         </CardContent>
       </Card>

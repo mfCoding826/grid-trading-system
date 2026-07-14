@@ -5,11 +5,13 @@ import GridPlanDetail from './GridPlanDetail'
 import * as useGridPlans from '@/hooks/useGridPlans'
 import * as useEtfs from '@/hooks/useEtfs'
 import * as useTrades from '@/hooks/useTrades'
+import * as useAccount from '@/hooks/useAccount'
 import type { GridPlan, GridLevel, Trade, Etf } from '@/types'
 
 vi.mock('@/hooks/useGridPlans')
 vi.mock('@/hooks/useEtfs')
 vi.mock('@/hooks/useTrades')
+vi.mock('@/hooks/useAccount')
 
 function makePlan(overrides: Partial<GridPlan> & { id: string; name: string }): GridPlan {
   return {
@@ -90,6 +92,7 @@ describe('GridPlanDetail', () => {
     vi.mocked(useEtfs.useEtfs).mockReturnValue({ etfs: [{ id: 'etf-1', code: '510300', name: '沪深300ETF', category: '宽基' } as Etf] })
     vi.mocked(useTrades.useTrades).mockReturnValue({ trades: [], positions: [] })
     vi.mocked(useTrades.deleteTrade).mockImplementation(deleteTradeSpy)
+    vi.mocked(useAccount.useAccount).mockReturnValue({ account: { id: 'a1', totalCapital: 100_000, reservedRatio: 0.2, idleYieldTarget: 0.02, commissionRate: 0.00005 } })
   })
 
   it('renders plan header and grid table', () => {
@@ -97,6 +100,30 @@ describe('GridPlanDetail', () => {
     expect(screen.getByRole('heading', { name: /沪深300网格/ })).toBeInTheDocument()
     expect(screen.getByText(/网格表/)).toBeInTheDocument()
     expect(screen.getByText(/暂无交易记录/)).toBeInTheDocument()
+  })
+
+  it('renders PnL overview with cost, estimated profit and actual profit', () => {
+    vi.mocked(useTrades.useTrades).mockReturnValue({
+      trades: [
+        makeTrade({ id: 't1', planId: 'p1', gridLevelId: 'l1', side: 'buy', shares: 1000, amount: 1000, fee: 0.5 }),
+        makeTrade({ id: 't2', planId: 'p1', gridLevelId: 'l1', side: 'sell', shares: 1000, amount: 1050, fee: 0.5 }),
+      ],
+      positions: [],
+    })
+
+    renderPlanDetail()
+
+    const overviewHeading = screen.getByText(/收益概览/)
+    expect(overviewHeading).toBeInTheDocument()
+    const card = overviewHeading.closest('div[class*="rounded-lg"]')
+    expect(card).toBeInTheDocument()
+    if (!card) return
+
+    expect(within(card as HTMLElement).getByText(/成本/)).toBeInTheDocument()
+    expect(within(card as HTMLElement).getByText(/预估利润/)).toBeInTheDocument()
+    expect(within(card as HTMLElement).getByText(/实际利润/)).toBeInTheDocument()
+    expect(within(card as HTMLElement).getAllByText('0.00').length).toBeGreaterThanOrEqual(1)
+    expect(within(card as HTMLElement).getByText('49.00')).toBeInTheDocument()
   })
 
   it('lists trades with undo buttons', () => {

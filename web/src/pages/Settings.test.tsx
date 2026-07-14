@@ -21,6 +21,7 @@ vi.mock('@/db/db', async () => {
       totalCapital: 100_000,
       reservedRatio: 0.2,
       idleYieldTarget: 0.02,
+      commissionRate: 0.00005,
     }),
   }
 })
@@ -29,7 +30,7 @@ describe('Settings', () => {
   beforeEach(async () => {
     vi.resetAllMocks()
     vi.mocked(useAccount.useAccount).mockReturnValue({
-      account: { id: 'a1', totalCapital: 100_000, reservedRatio: 0.205, idleYieldTarget: 0.02 },
+      account: { id: 'a1', totalCapital: 100_000, reservedRatio: 0.205, idleYieldTarget: 0.02, commissionRate: 0.00005 },
     })
     vi.mocked(useAccount.updateAccount).mockResolvedValue(1)
     await db.delete()
@@ -47,6 +48,7 @@ describe('Settings', () => {
     expect(screen.getByLabelText(/总资金/)).toHaveValue(100000.00)
     expect(screen.getByLabelText(/预留比例/)).toHaveValue(20.50)
     expect(screen.getByLabelText(/闲钱收益目标/)).toHaveValue(2.00)
+    expect(screen.getByLabelText(/ETF 手续费率/)).toHaveValue(0.50)
     expect(screen.getByRole('button', { name: /保存账户设置/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /导出数据/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /导入数据/ })).toBeInTheDocument()
@@ -60,6 +62,7 @@ describe('Settings', () => {
     const totalInput = screen.getByLabelText(/总资金/)
     const reservedInput = screen.getByLabelText(/预留比例/)
     const idleInput = screen.getByLabelText(/闲钱收益目标/)
+    const commissionInput = screen.getByLabelText(/ETF 手续费率/)
 
     await userEvent.clear(totalInput)
     await userEvent.type(totalInput, '150000')
@@ -67,6 +70,8 @@ describe('Settings', () => {
     await userEvent.type(reservedInput, '25')
     await userEvent.clear(idleInput)
     await userEvent.type(idleInput, '3.5')
+    await userEvent.clear(commissionInput)
+    await userEvent.type(commissionInput, '0.5')
 
     await userEvent.click(screen.getByRole('button', { name: /保存账户设置/ }))
 
@@ -75,6 +80,7 @@ describe('Settings', () => {
         totalCapital: 150000,
         reservedRatio: 0.25,
         idleYieldTarget: 0.035,
+        commissionRate: 0.00005,
       })
     })
   })
@@ -99,7 +105,7 @@ describe('Settings', () => {
 
     const backup = {
       accounts: [
-        { id: 'imported-account', totalCapital: 99_999, reservedRatio: 0.3, idleYieldTarget: 0.03 },
+        { id: 'imported-account', totalCapital: 99_999, reservedRatio: 0.3, idleYieldTarget: 0.03, commissionRate: 0.00005 },
       ],
     }
     const file = new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
@@ -116,6 +122,26 @@ describe('Settings', () => {
     const imported = await db.accounts.get('imported-account')
     expect(imported).toBeDefined()
     expect(imported?.totalCapital).toBe(99_999)
+  })
+
+  it('defaults commissionRate when importing an old backup without it', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    const backup = {
+      accounts: [
+        { id: 'legacy-account', totalCapital: 99_999, reservedRatio: 0.3, idleYieldTarget: 0.03 },
+      ],
+    }
+    const file = new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
+
+    render(<Settings />)
+    await userEvent.upload(screen.getByTestId('import-file-input'), file)
+
+    await waitFor(async () => {
+      const imported = await db.accounts.get('legacy-account')
+      expect(imported).toBeDefined()
+      expect(imported?.commissionRate).toBe(0.00005)
+    })
   })
 
   it('rejects a backup with non-array table values', async () => {
@@ -137,7 +163,7 @@ describe('Settings', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {})
 
-    await db.accounts.add({ id: 'old-account', totalCapital: 1, reservedRatio: 0, idleYieldTarget: 0 })
+    await db.accounts.add({ id: 'old-account', totalCapital: 1, reservedRatio: 0, idleYieldTarget: 0, commissionRate: 0.00005 })
 
     const backup = { accounts: [{ id: 'bad-account', totalCapital: 100_000 }] }
     const file = new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
@@ -157,10 +183,10 @@ describe('Settings', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {})
 
-    await db.accounts.add({ id: 'old-account', totalCapital: 1, reservedRatio: 0, idleYieldTarget: 0 })
+    await db.accounts.add({ id: 'old-account', totalCapital: 1, reservedRatio: 0, idleYieldTarget: 0, commissionRate: 0.00005 })
 
     const backup = {
-      accounts: [{ id: 'imported-account', totalCapital: 99_999, reservedRatio: 0.3, idleYieldTarget: 0.03 }],
+      accounts: [{ id: 'imported-account', totalCapital: 99_999, reservedRatio: 0.3, idleYieldTarget: 0.03, commissionRate: 0.00005 }],
       positions: [{ id: 'bad-position', planId: 'p1', gridLevelId: 'l1', shares: 100, status: 'open', retainedShares: 0 }],
     }
     const file = new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
@@ -184,7 +210,7 @@ describe('Settings', () => {
     vi.spyOn(db, 'transaction').mockRejectedValue(new Error('bulkAdd failed'))
 
     const backup = {
-      accounts: [{ id: 'imported-account', totalCapital: 99_999, reservedRatio: 0.3, idleYieldTarget: 0.03 }],
+      accounts: [{ id: 'imported-account', totalCapital: 99_999, reservedRatio: 0.3, idleYieldTarget: 0.03, commissionRate: 0.00005 }],
     }
     const file = new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
 
@@ -199,7 +225,7 @@ describe('Settings', () => {
   it('clears all data when clear button is clicked and confirmed', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
 
-    await db.accounts.add({ id: 'old-account', totalCapital: 1, reservedRatio: 0, idleYieldTarget: 0 })
+    await db.accounts.add({ id: 'old-account', totalCapital: 1, reservedRatio: 0, idleYieldTarget: 0, commissionRate: 0.00005 })
 
     render(<Settings />)
     await userEvent.click(screen.getByRole('button', { name: /清空所有数据/ }))

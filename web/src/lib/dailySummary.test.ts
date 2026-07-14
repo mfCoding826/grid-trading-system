@@ -9,6 +9,7 @@ function makePosition(p: Partial<Position> & Pick<Position, 'shares' | 'avgCost'
     gridLevelId: 'level-1',
     status: 'open',
     retainedShares: 0,
+    realizedProfit: 0,
     ...p,
   }
 }

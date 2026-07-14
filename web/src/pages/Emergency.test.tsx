@@ -44,7 +44,7 @@ describe('Emergency', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(useAccount.useAccount).mockReturnValue({
-      account: { id: 'a1', totalCapital: 100_000, reservedRatio: 0, idleYieldTarget: 0.02 },
+      account: { id: 'a1', totalCapital: 100_000, reservedRatio: 0, idleYieldTarget: 0.02, commissionRate: 0.00005 },
     })
     vi.mocked(useGridPlans.useGridPlans).mockReturnValue({ plans: [] })
     vi.mocked(useGridPlans.useGridLevels).mockReturnValue({ levels: [] })

@@ -42,12 +42,19 @@ export const db = new TradingDb()
 
 export async function getOrCreateAccount(): Promise<Account> {
   const existing = await db.accounts.toCollection().first()
-  if (existing) return existing
+  if (existing) {
+    if (typeof existing.commissionRate !== 'number') {
+      await db.accounts.update(existing.id, { commissionRate: 0.00005 })
+      return { ...existing, commissionRate: 0.00005 }
+    }
+    return existing
+  }
   const account: Account = {
     id: crypto.randomUUID(),
     totalCapital: 100_000,
     reservedRatio: 0.2,
     idleYieldTarget: 0.02,
+    commissionRate: 0.00005,
   }
   await db.accounts.add(account)
   return account

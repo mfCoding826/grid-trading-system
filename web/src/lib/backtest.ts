@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js'
 import type { GridPlan, GridLevel, PriceBar, Trade, BacktestResult, BacktestMetrics } from '@/types'
 import { generateGridLevels } from './gridMath'
+import { classifyTrendMode } from './indicators'
 
 interface BacktestConfig {
   totalCapital: number
@@ -26,7 +27,9 @@ function std(values: Decimal[]): Decimal {
 export function runBacktest(plan: GridPlan, prices: PriceBar[], config: BacktestConfig): BacktestResult {
   const gridPool = new Decimal(config.totalCapital).mul(1 - config.reservedRatio)
   let cash = gridPool
-  const levels = generateGridLevels(plan)
+  // 动态间距只用前 21 根 K 线计算，避免前视偏差
+  const spacingPrices = plan.dynamicSpacingEnabled ? prices.slice(0, 21) : undefined
+  const levels = generateGridLevels(plan, spacingPrices && spacingPrices.length >= 21 ? spacingPrices : undefined)
   const levelState = new Map<string, { level: GridLevel; shares: Decimal; buyAmount: Decimal; buyFee: Decimal; boughtAt?: string }>()
   for (const l of levels) {
     levelState.set(l.id, { level: l, shares: new Decimal(0), buyAmount: new Decimal(0), buyFee: new Decimal(0) })
@@ -39,39 +42,47 @@ export function runBacktest(plan: GridPlan, prices: PriceBar[], config: Backtest
   let maxDrawdownPct = 0
   let maxHoldingDays = 0
 
-  for (const bar of prices) {
+  for (const [index, bar] of prices.entries()) {
     const barLow = new Decimal(bar.low)
     const barHigh = new Decimal(bar.high)
     const barClose = new Decimal(bar.close)
 
-    // Buys: from highest buy price to lowest
-    const buyCandidates = [...levels]
-      .filter((l) => levelState.get(l.id)!.shares.eq(0) && barLow.lte(l.buyPrice) && cash.gte(l.actualAmount))
-      .sort((a, b) => b.buyPrice - a.buyPrice)
+    // 趋势过滤：非震荡行情暂停新买入
+    const allowBuys =
+      !plan.trendFilterEnabled ||
+      index + 1 < 70 ||
+      classifyTrendMode(prices.slice(0, index + 1)) === 'oscillation'
 
-    for (const l of buyCandidates) {
-      if (cash.lt(l.actualAmount)) continue
-      const state = levelState.get(l.id)!
-      const amount = new Decimal(l.actualAmount)
-      const fee = computeFee(amount, config.commissionRate, config.spreadPct, config.slippagePct)
-      cash = cash.minus(amount).minus(fee)
-      state.shares = new Decimal(l.shares)
-      state.buyAmount = amount
-      state.buyFee = fee
-      state.boughtAt = bar.date
-      trades.push({
-        id: crypto.randomUUID(),
-        planId: plan.id,
-        gridLevelId: l.id,
-        side: 'buy',
-        date: bar.date,
-        price: l.buyPrice,
-        shares: l.shares,
-        amount: amount.toNumber(),
-        fee: fee.toNumber(),
-        costBasis: amount.toNumber(),
-        type: 'backtest',
-      })
+    // Buys: from highest buy price to lowest
+    if (allowBuys) {
+      const buyCandidates = [...levels]
+        .filter((l) => levelState.get(l.id)!.shares.eq(0) && barLow.lte(l.buyPrice) && cash.gte(l.actualAmount))
+        .sort((a, b) => b.buyPrice - a.buyPrice)
+
+      for (const l of buyCandidates) {
+        if (cash.lt(l.actualAmount)) continue
+        const state = levelState.get(l.id)!
+        const amount = new Decimal(l.actualAmount)
+        const fee = computeFee(amount, config.commissionRate, config.spreadPct, config.slippagePct)
+        cash = cash.minus(amount).minus(fee)
+        state.shares = new Decimal(l.shares)
+        state.buyAmount = amount
+        state.buyFee = fee
+        state.boughtAt = bar.date
+        trades.push({
+          id: crypto.randomUUID(),
+          planId: plan.id,
+          gridLevelId: l.id,
+          side: 'buy',
+          date: bar.date,
+          price: l.buyPrice,
+          shares: l.shares,
+          amount: amount.toNumber(),
+          fee: fee.toNumber(),
+          costBasis: amount.toNumber(),
+          type: 'backtest',
+        })
+      }
     }
 
     // Sells: from lowest sell price to highest

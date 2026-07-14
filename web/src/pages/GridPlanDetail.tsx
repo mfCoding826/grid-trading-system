@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import Decimal from 'decimal.js'
 import { useGridPlan, useGridLevels, updateGridPlan } from '@/hooks/useGridPlans'
 import { useEtfs } from '@/hooks/useEtfs'
 import { useTrades, deleteTrade } from '@/hooks/useTrades'
+import { useAccount } from '@/hooks/useAccount'
 import PageHeader from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import RiskBadge from '@/components/RiskBadge'
 import { pressureTest, roundTripCost } from '@/lib/gridMath'
+import { calcPlanPnl } from '@/lib/pnl'
 
 export default function GridPlanDetail() {
   const { id } = useParams()
@@ -19,7 +21,13 @@ export default function GridPlanDetail() {
   const { levels } = useGridLevels(id!)
   const { etfs } = useEtfs()
   const { trades } = useTrades(id!)
+  const { account } = useAccount()
   const [testPrice, setTestPrice] = useState('')
+
+  const pnl = useMemo(() => {
+    const rate = account?.commissionRate ?? 0.00005
+    return calcPlanPnl(trades, levels, rate)
+  }, [trades, levels, account])
 
   if (!plan) return <div>加载中...</div>
 
@@ -29,7 +37,7 @@ export default function GridPlanDetail() {
     ? roundTripCost(
         levels[0].actualAmount,
         new Decimal(levels[0].actualAmount).mul(levels[0].sellPrice).div(levels[0].buyPrice).toNumber(),
-        0.00005,
+        account?.commissionRate ?? 0.00005,
         0.001,
         0.0005
       )
@@ -74,6 +82,26 @@ export default function GridPlanDetail() {
       <div className="text-muted-foreground">
         标的：{etf?.code} {etf?.name} · 版本：{plan.version} · 基准价：{plan.basePrice} · 间距：{new Decimal(plan.gridSpacingPct).mul(100).toFixed(1)}%
       </div>
+
+      <Card>
+        <CardHeader><CardTitle>收益概览</CardTitle></CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <div className="text-sm text-muted-foreground">成本</div>
+              <div className="text-2xl font-bold">{pnl.cost.toFixed(2)}</div>
+            </div>
+            <div>
+              <div className="text-sm text-muted-foreground">预估利润</div>
+              <div className="text-2xl font-bold">{pnl.estimatedProfit.toFixed(2)}</div>
+            </div>
+            <div>
+              <div className="text-sm text-muted-foreground">实际利润</div>
+              <div className="text-2xl font-bold">{pnl.actualProfit.toFixed(2)}</div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader><CardTitle>网格表</CardTitle></CardHeader>

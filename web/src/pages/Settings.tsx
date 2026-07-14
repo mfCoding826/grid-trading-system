@@ -62,7 +62,8 @@ function isValidAccountRow(row: unknown): row is Account {
     typeof obj.id === 'string' &&
     typeof obj.totalCapital === 'number' &&
     typeof obj.reservedRatio === 'number' &&
-    typeof obj.idleYieldTarget === 'number'
+    typeof obj.idleYieldTarget === 'number' &&
+    (obj.commissionRate === undefined || typeof obj.commissionRate === 'number')
   )
 }
 
@@ -302,6 +303,7 @@ export default function Settings() {
   const [totalCapital, setTotalCapital] = useState('')
   const [reservedRatio, setReservedRatio] = useState('')
   const [idleYieldTarget, setIdleYieldTarget] = useState('')
+  const [commissionRate, setCommissionRate] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -311,6 +313,7 @@ export default function Settings() {
       setTotalCapital(new Decimal(account.totalCapital).toFixed(2))
       setReservedRatio(new Decimal(account.reservedRatio).mul(100).toFixed(2))
       setIdleYieldTarget(new Decimal(account.idleYieldTarget).mul(100).toFixed(2))
+      setCommissionRate(new Decimal(account.commissionRate).mul(10000).toFixed(2))
     }
   }, [account])
 
@@ -321,10 +324,12 @@ export default function Settings() {
     let total: number
     let reserved: number
     let idle: number
+    let commission: number
     try {
       total = new Decimal(totalCapital).toNumber()
       reserved = new Decimal(reservedRatio).div(100).toNumber()
       idle = new Decimal(idleYieldTarget).div(100).toNumber()
+      commission = new Decimal(commissionRate).div(10000).toNumber()
     } catch {
       window.alert('请输入有效的数字')
       return
@@ -342,6 +347,10 @@ export default function Settings() {
       window.alert('闲钱收益目标必须是非负数')
       return
     }
+    if (commission < 0) {
+      window.alert('手续费率必须是非负数')
+      return
+    }
 
     setSaving(true)
     try {
@@ -349,6 +358,7 @@ export default function Settings() {
         totalCapital: total,
         reservedRatio: reserved,
         idleYieldTarget: idle,
+        commissionRate: commission,
       })
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
@@ -412,8 +422,14 @@ export default function Settings() {
       await db.transaction('rw', tables, async () => {
         for (const name of TABLE_NAMES) {
           await db.table(name).clear()
-          const rows = parsed[name]
+          let rows = parsed[name]
           if (rows && rows.length > 0) {
+            if (name === 'accounts') {
+              rows = rows.map((row) => ({
+                ...row,
+                commissionRate: typeof row.commissionRate === 'number' ? row.commissionRate : 0.00005,
+              }))
+            }
             await db.table(name).bulkAdd(rows)
           }
         }
@@ -439,7 +455,7 @@ export default function Settings() {
       <Card>
         <CardHeader>
           <CardTitle>账户设置</CardTitle>
-          <CardDescription>设置总资金、预留比例与闲钱收益目标</CardDescription>
+          <CardDescription>设置总资金、预留比例、闲钱收益目标与 ETF 手续费率</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSave} className="space-y-4">
@@ -478,6 +494,18 @@ export default function Settings() {
                 value={idleYieldTarget}
                 onChange={(e) => setIdleYieldTarget(e.target.value)}
                 placeholder="例如 2"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="commissionRate">ETF 手续费率（万）</Label>
+              <Input
+                id="commissionRate"
+                type="number"
+                step="0.01"
+                min="0"
+                value={commissionRate}
+                onChange={(e) => setCommissionRate(e.target.value)}
+                placeholder="例如 0.5"
               />
             </div>
             <div className="flex items-center justify-end gap-2">

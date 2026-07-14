@@ -4,6 +4,7 @@ import Layout from './components/Layout'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const EtfList = lazy(() => import('./pages/EtfList'))
+const EtfScreener = lazy(() => import('./pages/EtfScreener'))
 const GridPlanCreate = lazy(() => import('./pages/GridPlanCreate'))
 const GridPlanDetail = lazy(() => import('./pages/GridPlanDetail'))
 const Positions = lazy(() => import('./pages/Positions'))
@@ -22,6 +23,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/etfs" element={<EtfList />} />
+          <Route path="/screener" element={<EtfScreener />} />
           <Route path="/plans/new" element={<GridPlanCreate />} />
           <Route path="/plans/:id" element={<GridPlanDetail />} />
           <Route path="/positions" element={<Positions />} />

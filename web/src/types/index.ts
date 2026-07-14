@@ -24,6 +24,7 @@ export interface Account {
   totalCapital: number
   reservedRatio: number
   idleYieldTarget: number
+  commissionRate: number
 }
 
 export interface StopLossRules {
@@ -98,6 +99,7 @@ export interface Position {
   avgCost: number
   status: 'open' | 'closed'
   retainedShares: number
+  realizedProfit: number
 }
 
 export interface PriceBar {
@@ -129,6 +131,28 @@ export interface BacktestResult {
   equityCurve: { date: string; totalAssets: number }[]
   trades: Trade[]
   createdAt: number
+}
+
+export interface ScreenerScores {
+  volatility: number
+  trend: number
+  meanReversion: number
+  liquidity: number
+  feeEfficiency: number
+}
+
+export interface ScreenerResult {
+  etfId: string
+  code: string
+  name: string
+  category: string
+  dataBars: number
+  sufficient: boolean
+  hv20: number
+  trendMode: TrendMode
+  scores: ScreenerScores
+  compositeScore: number
+  reason?: string
 }
 
 export interface DailyChecklist {

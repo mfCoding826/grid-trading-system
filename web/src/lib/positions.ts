@@ -1,6 +1,11 @@
 import Decimal from 'decimal.js'
 import type { Trade, Position } from '@/types'
 
+function toDecimal(value: unknown): Decimal {
+  const n = typeof value === 'number' && !Number.isNaN(value) ? value : Number(value)
+  return new Decimal(Number.isNaN(n) ? 0 : n)
+}
+
 export function recalcPositions(trades: Trade[]): Position[] {
   const byLevel = new Map<string, Trade[]>()
   for (const t of trades) {
@@ -14,15 +19,24 @@ export function recalcPositions(trades: Trade[]): Position[] {
     let shares = new Decimal(0)
     let cost = new Decimal(0)
     let retained = new Decimal(0)
+    let buyFees = new Decimal(0)
+    let realizedProfit = new Decimal(0)
     for (const t of sorted) {
+      const tradeShares = toDecimal(t.shares)
+      const tradeAmount = toDecimal(t.amount)
+      const tradeFee = toDecimal(t.fee)
       if (t.side === 'buy') {
-        shares = shares.plus(t.shares)
-        cost = cost.plus(t.amount)
+        shares = shares.plus(tradeShares)
+        cost = cost.plus(tradeAmount)
+        buyFees = buyFees.plus(tradeFee)
       } else {
-        const tradeShares = new Decimal(t.shares)
         const sellShares = Decimal.min(tradeShares, shares)
         const ratio = shares.gt(0) ? sellShares.div(shares) : new Decimal(0)
-        cost = cost.minus(cost.mul(ratio))
+        const matchedCost = cost.mul(ratio)
+        const matchedBuyFees = buyFees.mul(ratio)
+        realizedProfit = realizedProfit.plus(tradeAmount.minus(tradeFee).minus(matchedCost).minus(matchedBuyFees))
+        cost = cost.minus(matchedCost)
+        buyFees = buyFees.minus(matchedBuyFees)
         shares = shares.minus(sellShares)
         retained = retained.plus(tradeShares.minus(sellShares))
       }
@@ -36,6 +50,7 @@ export function recalcPositions(trades: Trade[]): Position[] {
       avgCost: shares.gt(0) ? cost.div(shares).toNumber() : 0,
       status: sharesNum > 0 ? 'open' : 'closed',
       retainedShares: retained.toNumber(),
+      realizedProfit: realizedProfit.toNumber(),
     })
   }
   return positions

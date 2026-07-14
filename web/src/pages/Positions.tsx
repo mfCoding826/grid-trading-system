@@ -62,7 +62,7 @@ export default function Positions() {
     const price = Number(form.price)
     const shares = Number(form.shares)
     const amount = new Decimal(price).mul(shares).toNumber()
-    const fee = new Decimal(amount).mul(0.00005).toNumber()
+    const fee = new Decimal(amount).mul(account?.commissionRate ?? 0.00005).toNumber()
     await recordTrade({
       planId: selectedPlan.id,
       gridLevelId: selectedLevel.id,

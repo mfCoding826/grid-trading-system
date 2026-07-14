@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom'
-import { BarChart3, List, PlusCircle, Briefcase, FolderCheck, History, CalendarDays, BookOpen, ShieldAlert, GraduationCap, Settings } from 'lucide-react'
+import { BarChart3, List, Filter, PlusCircle, Briefcase, FolderCheck, History, CalendarDays, BookOpen, ShieldAlert, GraduationCap, Settings } from 'lucide-react'
 
 const links = [
   { to: '/', label: '首页', icon: BarChart3 },
   { to: '/etfs', label: '标的', icon: List },
+  { to: '/screener', label: '筛选', icon: Filter },
   { to: '/plans/new', label: '新建计划', icon: PlusCircle },
   { to: '/held-plans', label: '已持有', icon: FolderCheck },
   { to: '/positions', label: '录入成交', icon: Briefcase },

@@ -1,7 +1,21 @@
 import Decimal from 'decimal.js'
-import type { GridPlan, GridLevel } from '@/types'
+import type { GridPlan, GridLevel, PriceBar } from '@/types'
+import { hv20, classifyTrendMode } from './indicators'
+import { dynamicSpacing } from './risk'
 
-export function generateGridLevels(plan: GridPlan): GridLevel[] {
+export function generateGridLevels(plan: GridPlan, prices?: PriceBar[]): GridLevel[] {
+  // 趋势过滤：非震荡行情不适合开网格
+  if (plan.trendFilterEnabled && prices && prices.length >= 70) {
+    if (classifyTrendMode(prices) !== 'oscillation') {
+      return []
+    }
+  }
+
+  // 动态间距：根据 HV20 调整间距
+  const effectiveDynamicSpacing = plan.dynamicSpacingEnabled && prices && prices.length >= 21
+    ? dynamicSpacing(hv20(prices))
+    : undefined
+
   const levels: GridLevel[] = []
   const version = plan.version
   const types: import('@/types').GridType[] = ['small', 'mid', 'large']
@@ -10,7 +24,8 @@ export function generateGridLevels(plan: GridPlan): GridLevel[] {
     const cfg = plan.multiGridConfig[gridType]
     if (cfg.capitalPct <= 0) continue
 
-    const spacing = version === '2.3' ? cfg.spacingPct : plan.gridSpacingPct
+    const staticSpacing = version === '2.3' ? cfg.spacingPct : plan.gridSpacingPct
+    const spacing = effectiveDynamicSpacing ?? staticSpacing
     const gridCount = version === '2.3' ? Math.max(3, Math.ceil(plan.gridCount * cfg.capitalPct)) : plan.gridCount
     const baseAmount = new Decimal(plan.baseAmountPerGrid).mul(cfg.capitalPct).toNumber()
 

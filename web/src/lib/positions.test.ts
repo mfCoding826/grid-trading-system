@@ -15,19 +15,21 @@ describe('recalcPositions', () => {
   })
 
   it('closes position after full sell', () => {
-    const sell: Trade = { ...baseTrade, id: 't2', side: 'sell', date: '2026-01-02', amount: 1050 }
+    const sell: Trade = { ...baseTrade, id: 't2', side: 'sell', date: '2026-01-02', amount: 1050, fee: 0.5 }
     const p = recalcPositions([baseTrade, sell])
     expect(p[0].shares).toBe(0)
     expect(p[0].status).toBe('closed')
+    expect(p[0].realizedProfit).toBeCloseTo(1050 - 0.5 - 1000 - 0.5, 6)
   })
 
   it('keeps remaining shares after partial sell', () => {
     const buy: Trade = { ...baseTrade, id: 't1', side: 'buy', date: '2026-01-01', shares: 1000, amount: 1000 }
-    const sell: Trade = { ...baseTrade, id: 't2', side: 'sell', date: '2026-01-02', shares: 300, amount: 360 }
+    const sell: Trade = { ...baseTrade, id: 't2', side: 'sell', date: '2026-01-02', shares: 300, amount: 360, fee: 0.2 }
     const p = recalcPositions([buy, sell])
     expect(p[0].shares).toBe(700)
     expect(p[0].retainedShares).toBe(0)
     expect(p[0].status).toBe('open')
+    expect(p[0].realizedProfit).toBeCloseTo(360 - 0.2 - 300 - 0.15, 6)
   })
 
   it('retains extra shares when selling more than held', () => {
@@ -71,5 +73,23 @@ describe('recalcPositions', () => {
     recalcPositions(input)
     expect(input[0].id).toBe('t1')
     expect(input[1].id).toBe('t2')
+  })
+
+  it('accumulates realizedProfit across multiple cycles', () => {
+    const buy1: Trade = { ...baseTrade, id: 't1', side: 'buy', date: '2026-01-01', shares: 1000, amount: 1000 }
+    const sell1: Trade = { ...baseTrade, id: 't2', side: 'sell', date: '2026-01-02', shares: 1000, amount: 1050, fee: 0.5 }
+    const buy2: Trade = { ...baseTrade, id: 't3', side: 'buy', date: '2026-01-03', shares: 1000, amount: 1000 }
+    const sell2: Trade = { ...baseTrade, id: 't4', side: 'sell', date: '2026-01-04', shares: 1000, amount: 1060, fee: 0.5 }
+    const p = recalcPositions([buy1, sell1, buy2, sell2])
+    expect(p[0].shares).toBe(0)
+    expect(p[0].realizedProfit).toBeCloseTo((1050 - 0.5 - 1000 - 0.5) + (1060 - 0.5 - 1000 - 0.5), 6)
+  })
+
+  it('handles malformed numeric fields gracefully', () => {
+    const malformed: Trade = { ...baseTrade, shares: undefined as any, amount: undefined as any, fee: undefined as any }
+    const p = recalcPositions([malformed])
+    expect(p[0].shares).toBe(0)
+    expect(p[0].avgCost).toBe(0)
+    expect(p[0].realizedProfit).toBe(0)
   })
 })
